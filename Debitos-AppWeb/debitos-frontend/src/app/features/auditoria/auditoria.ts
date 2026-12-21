@@ -7043,6 +7043,19 @@ export class AuditoriaComponent implements OnInit, OnDestroy, AfterViewInit {
       return;
     }
 
+    if (tipo === 'NC' && this.esTipoNotaDebito()) {
+      const motivosND = this.prestaciones.map(p => p.motivoRefactura?.trim()).filter(Boolean);
+      const esAjusteIVA = motivosND.some(m => m === 'Por ajuste de IVA');
+      if (esAjusteIVA) {
+        this.mostrarAlerta(
+          'No se puede generar una Nota de Crédito a partir de una Nota de Débito cuyo motivo sea "Por ajuste de IVA".',
+          undefined,
+          'error'
+        );
+        return;
+      }
+    }
+
     if (tipo === 'NC' && !this.esTipoNotaCredito()) {
       const sinMotivo = this.obtenerPrestacionesConDebitoSinMotivo(true);
       if (sinMotivo.length > 0) {
@@ -7059,19 +7072,6 @@ export class AuditoriaComponent implements OnInit, OnDestroy, AfterViewInit {
 
     // Validación según el tipo de nota
     if (tipo === 'NC') {
-      if (this.esTipoNotaDebito()) {
-        const motivosND = this.prestaciones.map(p => p.motivoRefactura?.trim()).filter(Boolean);
-        const esAjusteIVA = motivosND.some(m => m === 'Por ajuste de IVA');
-        if (esAjusteIVA) {
-          this.mostrarAlerta(
-            'No se puede generar una Nota de Crédito a partir de una Nota de Débito cuyo motivo sea "Por ajuste de IVA".',
-            undefined,
-            'error'
-          );
-          return;
-        }
-      }
-
       this.mostrarRadioTipoNd = false;
       this.nuevaNotaForm.get('tipoNd')?.clearValidators();
       this.nuevaNotaForm.get('tipoNd')?.updateValueAndValidity();

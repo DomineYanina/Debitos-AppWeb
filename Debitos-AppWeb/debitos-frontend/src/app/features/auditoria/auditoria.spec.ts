@@ -603,7 +603,7 @@ describe('AuditoriaComponent', () => {
       component.guardarParcialmente();
 
       // VERIFICACIÓN: Crucial asegurarnos de que la petición HTTP NUNCA salió
-      expect(alertaMostrada).toBe('No hay registros con motivos asignados para guardar.');
+      expect(alertaMostrada).toBe('No hay registros con débitos o motivos asignados para guardar.');
       expect(servicioLlamado).toBe(false);
     });
   });
@@ -626,6 +626,18 @@ describe('AuditoriaComponent', () => {
 
       // VERIFICACIÓN
       expect(alerta).toContain('No se puede generar una Nota de Crédito a partir de una Nota de Débito');
+      expect(component.modalNuevaNotaVisible).toBe(false);
+    });
+
+    it('debería impedir abrir el modal de NC si hay prestaciones con débito cargado pero sin Motivo de Débito', () => {
+      component.tipoBusquedaRealizada = 'FC';
+      component.prestaciones = [{ id: 1, debitoAceptado: 'SI', motivoDebito: '' }] as any;
+      let alerta = '';
+      component.mostrarAlerta = (msg: string) => alerta = msg;
+
+      component.abrirModalNuevaNota('NC');
+
+      expect(alerta).toContain('sin Motivo de Débito');
       expect(component.modalNuevaNotaVisible).toBe(false);
     });
 
