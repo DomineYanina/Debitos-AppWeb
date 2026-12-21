@@ -16,6 +16,13 @@
 body {
   font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
   background-color: #f5f7fa;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+[data-theme="dark"] body,
+html[data-theme="dark"] body {
+  background-color: #0f172a;
+  color: #f1f5f9;
 }
 
 /* =============================================
@@ -41,9 +48,10 @@ body {
   font-weight: normal;
   padding: 6px 10px;
   border-radius: 5px;
-  white-space: normal;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   word-wrap: break-word;
-  max-width: 250px;
+  max-width: min(280px, calc(100vw - 24px));
   width: max-content;
   text-align: center;
   line-height: 1.4;
@@ -111,3 +119,157 @@ body {
   transform: translateY(-2px);
 }
 
+
+
+/* =============================================
+   Scrollbars Globales en Modo Oscuro
+   ============================================= */
+html[data-theme="dark"],
+[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+[data-theme="dark"] ::-webkit-scrollbar,
+html[data-theme="dark"] ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+[data-theme="dark"] ::-webkit-scrollbar-track,
+html[data-theme="dark"] ::-webkit-scrollbar-track {
+  background: #0f172a !important;
+}
+
+[data-theme="dark"] ::-webkit-scrollbar-thumb,
+html[data-theme="dark"] ::-webkit-scrollbar-thumb {
+  background-color: #334155 !important;
+  border-radius: 4px;
+  border: 2px solid #0f172a !important;
+}
+
+[data-theme="dark"] ::-webkit-scrollbar-thumb:hover,
+html[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
+  background-color: #475569 !important;
+}
+
+[data-theme="dark"] * {
+  scrollbar-color: #334155 #0f172a;
+}
+
+
+/* Buscador de Documentos - Contenedor placeholder / sin datos en modo oscuro */
+[data-theme="dark"] .auditoria-container .grilla-section .grilla-placeholder,
+[data-theme="dark"] .grilla-section .grilla-placeholder,
+[data-theme="dark"] .grilla-placeholder,
+html[data-theme="dark"] .grilla-placeholder {
+  background-color: #000000 !important;
+  background: #000000 !important;
+  border: 2px dashed #334155 !important;
+  border-color: #334155 !important;
+  color: #cbd5e1 !important;
+}
+
+[data-theme="dark"] .grilla-placeholder p,
+html[data-theme="dark"] .grilla-placeholder p,
+[data-theme="dark"] .grilla-placeholder span,
+html[data-theme="dark"] .grilla-placeholder span {
+  color: #cbd5e1 !important;
+}
+
+[data-theme="dark"] .grilla-placeholder h3,
+html[data-theme="dark"] .grilla-placeholder h3 {
+  color: #f8fafc !important;
+}
+
+/* Modales y avisos del sistema en modo oscuro */
+[data-theme="dark"] .texto-modal,
+html[data-theme="dark"] .texto-modal,
+[data-theme="dark"] .modal-box .texto-modal,
+[data-theme="dark"] .modal-body .texto-modal,
+[data-theme="dark"] .modal-overlay-alerta .texto-modal,
+[data-theme="dark"] .modal-box .modal-body p,
+[data-theme="dark"] .modal-body p,
+html[data-theme="dark"] .modal-body p {
+  color: #f1f5f9 !important;
+}
+
+/* =============================================
+   Pantalla de Inicio de Sesión (Login)
+   Los campos input (usuario y contraseña) deben tener siempre el fondo blanco (#ffffff)
+   idéntico a la tarjeta/vista, ni gris ni oscuro, independientemente de si el usuario
+   tiene seleccionado modo claro o modo oscuro en su perfil.
+   ============================================= */
+.login-container input,
+.login-form input,
+.login-container .modal-content input,
+[data-theme="dark"] .login-container input,
+[data-theme="dark"] .login-form input,
+[data-theme="dark"] .login-container .modal-content input,
+html[data-theme="dark"] .login-container input,
+html[data-theme="dark"] .login-form input,
+html[data-theme="dark"] .login-container .modal-content input {
+  background-color: #ffffff !important;
+  color: #2d3748 !important;
+  color-scheme: light !important;
+}
+
+.login-form input::placeholder,
+.login-container .modal-content input::placeholder,
+[data-theme="dark"] .login-form input::placeholder,
+[data-theme="dark"] .login-container .modal-content input::placeholder,
+html[data-theme="dark"] .login-form input::placeholder,
+html[data-theme="dark"] .login-container .modal-content input::placeholder {
+  color: #a0aec0 !important;
+  opacity: 1 !important;
+}
+
+.login-form input:-webkit-autofill,
+.login-form input:-webkit-autofill:hover,
+.login-form input:-webkit-autofill:focus,
+.login-form input:-webkit-autofill:active,
+.login-container .modal-content input:-webkit-autofill,
+.login-container .modal-content input:-webkit-autofill:hover,
+.login-container .modal-content input:-webkit-autofill:focus,
+.login-container .modal-content input:-webkit-autofill:active,
+[data-theme="dark"] .login-form input:-webkit-autofill,
+[data-theme="dark"] .login-form input:-webkit-autofill:hover,
+[data-theme="dark"] .login-form input:-webkit-autofill:focus,
+[data-theme="dark"] .login-form input:-webkit-autofill:active,
+[data-theme="dark"] .login-container .modal-content input:-webkit-autofill,
+[data-theme="dark"] .login-container .modal-content input:-webkit-autofill:hover,
+[data-theme="dark"] .login-container .modal-content input:-webkit-autofill:focus,
+[data-theme="dark"] .login-container .modal-content input:-webkit-autofill:active,
+html[data-theme="dark"] .login-form input:-webkit-autofill,
+html[data-theme="dark"] .login-form input:-webkit-autofill:hover,
+html[data-theme="dark"] .login-form input:-webkit-autofill:focus,
+html[data-theme="dark"] .login-form input:-webkit-autofill:active,
+html[data-theme="dark"] .login-container .modal-content input:-webkit-autofill,
+html[data-theme="dark"] .login-container .modal-content input:-webkit-autofill:hover,
+html[data-theme="dark"] .login-container .modal-content input:-webkit-autofill:focus,
+html[data-theme="dark"] .login-container .modal-content input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px #ffffff inset !important;
+  -webkit-text-fill-color: #2d3748 !important;
+  caret-color: #2d3748 !important;
+  transition: background-color 5000s ease-in-out 0s;
+}
+
+.login-form input:autofill,
+.login-container .modal-content input:autofill,
+[data-theme="dark"] .login-form input:autofill,
+[data-theme="dark"] .login-container .modal-content input:autofill,
+html[data-theme="dark"] .login-form input:autofill,
+html[data-theme="dark"] .login-container .modal-content input:autofill {
+  box-shadow: 0 0 0 1000px #ffffff inset !important;
+  -webkit-text-fill-color: #2d3748 !important;
+  caret-color: #2d3748 !important;
+}
+
+
+/* Tooltips de AG Grid con ajuste multilínea para mensajes largos */
+.ag-tooltip {
+  max-width: min(340px, calc(100vw - 24px)) !important;
+  white-space: pre-wrap !important;
+  word-wrap: break-word !important;
+  overflow-wrap: anywhere !important;
+  line-height: 1.45 !important;
+}

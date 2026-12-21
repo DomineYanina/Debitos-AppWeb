@@ -88,6 +88,7 @@ describe('NavbarComponent', () => {
     expect(component.formatearNombreRol('OPERADOR')).toBe('Operador de Débitos');
     expect(component.formatearNombreRol('AUDITOR')).toBe('Auditor (Solo Consulta)');
     expect(component.formatearNombreRol('DIRECTORIO')).toBe('Directorio');
+    expect(component.formatearNombreRol('GERENTE_DEBITOS')).toBe('Gerente de Débitos');
     expect(component.formatearNombreRol('OTRO')).toBe('Otro');
   });
 
@@ -128,6 +129,14 @@ describe('NavbarComponent', () => {
 
     component.cambiarRolSimulado('OPERADOR');
     expect(router.navigate).toHaveBeenCalledWith(['/auditoria']);
+  });
+
+  it('cambiarRolSimulado NO debería redirigir si está en /directorio y simula GERENTE_DEBITOS', () => {
+    vi.spyOn(router, 'url', 'get').mockReturnValue('/directorio');
+    authServiceSpy.obtenerRol.mockReturnValue('GERENTE_DEBITOS');
+
+    component.cambiarRolSimulado('GERENTE_DEBITOS');
+    expect(router.navigate).not.toHaveBeenCalled();
   });
 
   it('cambiarRolSimulado debería redirigir a /directorio si está en /auditoria y simula DIRECTORIO', () => {
@@ -343,5 +352,95 @@ describe('NavbarComponent', () => {
 
     noLeidasCountSub.next(3);
     expect(component.noLeidasCount).toBe(3);
+  });
+
+  it('debería permitir alternar el tema a través de themeService', () => {
+    component.themeService.setTheme('light');
+    expect(component.themeService.getTheme()).toBe('light');
+
+    const btnTheme = fixture.nativeElement.querySelector('.btn-theme-toggle');
+    expect(btnTheme).toBeTruthy();
+
+    btnTheme.click();
+    fixture.detectChanges();
+    expect(component.themeService.getTheme()).toBe('dark');
+  });
+
+  it('debería redirigir a gestion-contable con queryParams cuando la notificación es de tipo SOLICITUD_ANULACION_DOCUMENTO', () => {
+    const navigateSpy = vi.spyOn(router, 'navigate');
+    const notif: any = {
+      id: 55,
+      tipoNotificacion: 'SOLICITUD_ANULACION_DOCUMENTO',
+      tipoDoc: 'FC',
+      letra: 'A',
+      puntoVenta: 31,
+      numero: 1865
+    };
+
+    component.abrirComprobante(notif);
+
+    expect(notificacionServiceSpy.marcarComoLeida).toHaveBeenCalledWith(55);
+    expect(navigateSpy).toHaveBeenCalledWith(['/gestion-contable'], {
+      queryParams: {
+        subSolapa: 'anuladas',
+        tipo: 'FC',
+        letra: 'A',
+        ptoVta: 31,
+        numero: 1865,
+        abrirModal: 'true'
+      }
+    });
+  });
+
+  it('debería mostrar la campana de notificaciones para el rol OPERADOR', () => {
+    component.esAdminReal = false;
+    component.rolActual = 'OPERADOR';
+    fixture.detectChanges();
+
+    const bell = fixture.nativeElement.querySelector('.notification-wrapper');
+    expect(bell).toBeTruthy();
+  });
+
+  it('debería redirigir a gestion-contable con abrirModalDetalle cuando la notificación es SOLICITUD_REVERSION_ANULACION', () => {
+    const navigateSpy = vi.spyOn(router, 'navigate');
+    const notif: any = {
+      id: 88,
+      tipoNotificacion: 'SOLICITUD_REVERSION_ANULACION',
+      tipoDoc: 'NCE',
+      letra: 'A',
+      puntoVenta: 30,
+      numero: 1100
+    };
+
+    component.abrirComprobante(notif);
+
+    expect(notificacionServiceSpy.marcarComoLeida).toHaveBeenCalledWith(88);
+    expect(navigateSpy).toHaveBeenCalledWith(['/gestion-contable'], {
+      queryParams: {
+        subSolapa: 'anuladas',
+        tipo: 'NCE',
+        letra: 'A',
+        ptoVta: 30,
+        numero: 1100,
+        abrirModalDetalle: 'true'
+      }
+    });
+    expect(component.obtenerEtiquetaBadge(notif)).toBe('REVERSIÓN');
+    expect(component.obtenerTextoAccionNotificacion(notif)).toBe('Evaluar Reversión ➔');
+  });
+
+  it('debería etiquetar correctamente las notificaciones de aprobación y rechazo de reversión', () => {
+    expect(component.obtenerEtiquetaBadge({ tipoNotificacion: 'SOLICITUD_REVERSION_APROBADA' } as any)).toBe('APROBADA');
+    expect(component.obtenerEtiquetaBadge({ tipoNotificacion: 'SOLICITUD_REVERSION_RECHAZADA' } as any)).toBe('RECHAZADA');
+  });
+
+  it('debería mostrar el botón de exportar códigos de motivos solo cuando el rol activo es OPERADOR', () => {
+    rolActualSub.next('ADMIN');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.btn-navbar-codigos')).toBeNull();
+
+    rolActualSub.next('OPERADOR');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.btn-navbar-codigos')).toBeTruthy();
   });
 });

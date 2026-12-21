@@ -74,34 +74,6 @@
   font-weight: 600;
 }
 
-.role-badge {
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  padding: 0.25rem 0.65rem;
-  border-radius: 9999px;
-  background: rgba(148, 163, 184, 0.12);
-  color: #94a3b8;
-  border: 1px solid rgba(148, 163, 184, 0.25);
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-
-.role-badge.badge-admin {
-  background: linear-gradient(135deg, rgba(99, 102, 241, 0.2) 0%, rgba(168, 85, 247, 0.2) 100%);
-  color: #c084fc;
-  border: 1px solid rgba(192, 132, 252, 0.4);
-  box-shadow: 0 0 10px rgba(168, 85, 247, 0.2);
-}
-
-.role-badge.badge-simulated {
-  background: rgba(245, 158, 11, 0.18);
-  color: #fbbf24;
-  border: 1px solid rgba(245, 158, 11, 0.4);
-}
-
 /* ==========================================================================
    ZONA CENTRAL: NAVEGACIÓN & SIMULADOR DE ROL
    ========================================================================== */
@@ -212,6 +184,69 @@
 
 .btn-navbar-tour .tour-icon {
   font-size: 0.95rem;
+}
+
+.btn-navbar-codigos {
+  display: flex;
+  align-items: center;
+  gap: 0.42rem;
+  background: linear-gradient(135deg, #059669 0%, #047857 100%);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  color: #ffffff;
+  padding: 0.42rem 0.85rem;
+  border-radius: 8px;
+  font-size: 0.83rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(5, 150, 105, 0.25);
+  transition: all 0.2s ease-in-out;
+}
+
+.btn-navbar-codigos:hover:not(:disabled) {
+  background: linear-gradient(135deg, #047857 0%, #065f46 100%);
+  border-color: #34d399;
+  box-shadow: 0 4px 10px rgba(5, 150, 105, 0.4);
+  transform: translateY(-1px);
+}
+
+.btn-navbar-codigos:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+/* Selector de Tema (Modo Oscuro / Claro / Auto) */
+.btn-theme-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #e2e8f0;
+  padding: 0.42rem 0.8rem;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  user-select: none;
+}
+
+.btn-theme-toggle:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(56, 189, 248, 0.5);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.btn-theme-toggle .theme-icon {
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+.btn-theme-toggle .theme-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 /* Campana de Notificaciones */
@@ -479,6 +514,30 @@
   box-shadow: 0 0 8px rgba(239, 68, 68, 0.4);
 }
 
+.notif-doc-badge.badge-anulacion {
+  background: #dc2626;
+  color: #ffffff;
+  box-shadow: 0 0 8px rgba(220, 38, 38, 0.4);
+}
+
+.notif-doc-badge.badge-reversion {
+  background: #d97706;
+  color: #ffffff;
+  box-shadow: 0 0 8px rgba(217, 119, 6, 0.45);
+}
+
+.notif-doc-badge.badge-aprobada {
+  background: #10b981;
+  color: #ffffff;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.4);
+}
+
+.notif-doc-badge.badge-rechazada {
+  background: #e11d48;
+  color: #ffffff;
+  box-shadow: 0 0 8px rgba(225, 29, 72, 0.4);
+}
+
 .notif-content {
   flex: 1;
 }
@@ -712,6 +771,24 @@
 
   /* Compactar el botón Tour a solo ícono */
   .btn-navbar-tour {
+    padding: 0.42rem 0.6rem;
+    min-width: 36px;
+  }
+
+  .btn-navbar-codigos .codigos-label {
+    display: none;
+  }
+
+  .btn-navbar-codigos {
+    padding: 0.42rem 0.6rem;
+    min-width: 36px;
+  }
+
+  .btn-theme-toggle .theme-label {
+    display: none;
+  }
+
+  .btn-theme-toggle {
     padding: 0.42rem 0.6rem;
     min-width: 36px;
   }

@@ -39,6 +39,21 @@ describe('DirectorioService', () => {
     req.flush(mockData);
   });
 
+  it('obtenerCoberturas con fechas y criterio debería enviar parámetros de consulta', () => {
+    const mockData = [{ codigo: 'OSDE', nombre: 'OSDE BINARIO' }];
+
+    service.obtenerCoberturas('2026-08-01', '2026-10-31', 'periodo').subscribe(res => {
+      expect(res).toEqual(mockData);
+    });
+
+    const req = httpMock.expectOne(`${apiUrl}/coberturas?fechaDesde=2026-08-01&fechaHasta=2026-10-31&criterioFecha=periodo`);
+    expect(req.request.method).toBe('GET');
+    expect(req.request.params.get('fechaDesde')).toBe('2026-08-01');
+    expect(req.request.params.get('fechaHasta')).toBe('2026-10-31');
+    expect(req.request.params.get('criterioFecha')).toBe('periodo');
+    req.flush(mockData);
+  });
+
   it('obtenerTiposDocumento debería hacer GET a /api/directorio/tipos-documento', () => {
     const mockTipos = ['FAC', 'FC', 'FCA', 'FCE'];
 
@@ -49,6 +64,18 @@ describe('DirectorioService', () => {
     const req = httpMock.expectOne(`${apiUrl}/tipos-documento`);
     expect(req.request.method).toBe('GET');
     req.flush(mockTipos);
+  });
+
+  it('obtenerFechaMinimaFiltro debería hacer GET a /api/directorio/fecha-minima-filtro', () => {
+    const mockRes = { fechaMinima: '2024-07-01' };
+
+    service.obtenerFechaMinimaFiltro().subscribe(res => {
+      expect(res).toEqual(mockRes);
+    });
+
+    const req = httpMock.expectOne(`${apiUrl}/fecha-minima-filtro`);
+    expect(req.request.method).toBe('GET');
+    req.flush(mockRes);
   });
 
   it('obtenerTotales debería incluir queryParams de cobertura, tipoDoc y fechas', () => {
@@ -108,11 +135,11 @@ describe('DirectorioService', () => {
 
   it('obtenerMotivoDetalle debería enviar el parámetro motivo, tipoDoc y paginación', () => {
     const mockResponse = { content: [], totalElements: 0, totalPages: 0, page: 0, size: 50, first: true, last: true };
-    service.obtenerMotivoDetalle('Falta de autorización', 'OSDE', 'FCE', undefined, undefined, 0, 50).subscribe(res => {
+    service.obtenerMotivoDetalle('Falta de autorización/Token', 'OSDE', 'FCE', undefined, undefined, 0, 50).subscribe(res => {
       expect(res).toEqual(mockResponse);
     });
 
-    const req = httpMock.expectOne(r => r.url === `${apiUrl}/motivo-detalle` && r.params.get('motivo') === 'Falta de autorización' && r.params.get('tipoDoc') === 'FCE' && r.params.get('page') === '0' && r.params.get('size') === '50');
+    const req = httpMock.expectOne(r => r.url === `${apiUrl}/motivo-detalle` && r.params.get('motivo') === 'Falta de autorización/Token' && r.params.get('tipoDoc') === 'FCE' && r.params.get('page') === '0' && r.params.get('size') === '50');
     expect(req.request.method).toBe('GET');
     req.flush(mockResponse);
   });
@@ -249,5 +276,31 @@ describe('DirectorioService', () => {
     );
     expect(req.request.method).toBe('GET');
     req.flush({ dsoGlobal: 120, cobroRealPromedio: 0, saldoTotalMora: 50000, detalles: [] });
+  });
+
+  it('getDesempenoOperadores debería enviar tipoRegistro en los parámetros HTTP', () => {
+    service.getDesempenoOperadores('2026-08', '2026-08-01', '2026-08-31', 'periodo', 'Internados').subscribe();
+
+    const req = httpMock.expectOne(r =>
+      r.url.includes('/api/graficos/desempeno/operadores') &&
+      r.params.get('periodo') === '2026-08' &&
+      r.params.get('fechaDesde') === '2026-08-01' &&
+      r.params.get('fechaHasta') === '2026-08-31' &&
+      r.params.get('criterioFecha') === 'periodo' &&
+      r.params.get('tipoRegistro') === 'Internados'
+    );
+    expect(req.request.method).toBe('GET');
+    req.flush([]);
+  });
+
+  it('getDesempenoOperadores debería enviar Todos en tipoRegistro cuando se especifica', () => {
+    service.getDesempenoOperadores('2026-08', '2026-08-01', '2026-08-31', 'periodo', 'Todos').subscribe();
+
+    const req = httpMock.expectOne(r =>
+      r.url.includes('/api/graficos/desempeno/operadores') &&
+      r.params.get('tipoRegistro') === 'Todos'
+    );
+    expect(req.request.method).toBe('GET');
+    req.flush([]);
   });
 });

@@ -20,7 +20,10 @@ import {
   PuntoDonutDTO,
   TiemposCobranzaDTO,
   RangoAntiguedadDTO,
-  PaginatedResponse
+  PaginatedResponse,
+  ReciboSinImputarDTO,
+  DirectorioPrestacionItem,
+  DirectorioPrestacionesResponse
 } from '../models/directorio.model';
 
 @Injectable({
@@ -59,12 +62,21 @@ export class DirectorioService {
     return this.http.get<PuntoDonutDTO[]>(`${this.apiGraficosUrl}/cartera-donut`, { params });
   }
 
-  obtenerCoberturas(): Observable<DirectorioCobertura[]> {
-    return this.http.get<DirectorioCobertura[]>(`${this.apiUrl}/coberturas`);
+  obtenerCoberturas(fechaDesde?: string, fechaHasta?: string, criterioFecha?: string): Observable<DirectorioCobertura[]> {
+    let params = new HttpParams();
+    if (fechaDesde) params = params.set('fechaDesde', fechaDesde);
+    if (fechaHasta) params = params.set('fechaHasta', fechaHasta);
+    if (criterioFecha) params = params.set('criterioFecha', criterioFecha);
+
+    return this.http.get<DirectorioCobertura[]>(`${this.apiUrl}/coberturas`, { params });
   }
 
   obtenerTiposDocumento(): Observable<string[]> {
     return this.http.get<string[]>(`${this.apiUrl}/tipos-documento`);
+  }
+
+  obtenerFechaMinimaFiltro(): Observable<{ fechaMinima: string }> {
+    return this.http.get<{ fechaMinima: string }>(`${this.apiUrl}/fecha-minima-filtro`);
   }
 
   obtenerTotales(codigoCobertura?: string, tipoDoc?: string, fechaDesde?: string, fechaHasta?: string): Observable<DirectorioTotales> {
@@ -89,7 +101,7 @@ export class DirectorioService {
     return this.http.get<PaginatedResponse<DirectorioGrupoFactura>>(`${this.apiUrl}/grupos`, { params });
   }
 
-  obtenerMotivos(codigoCobertura?: string, tipoDoc?: string, fechaDesde?: string, fechaHasta?: string, page: number = 0, size: number = 50): Observable<PaginatedResponse<DirectorioMotivoDebito>> {
+  obtenerMotivos(codigoCobertura?: string, tipoDoc?: string, fechaDesde?: string, fechaHasta?: string, page: number = 0, size: number = 1000, criterioFecha?: string): Observable<PaginatedResponse<DirectorioMotivoDebito>> {
     let params = new HttpParams()
       .set('page', page.toString())
       .set('size', size.toString());
@@ -97,11 +109,12 @@ export class DirectorioService {
     if (tipoDoc && tipoDoc !== 'TODOS') params = params.set('tipoDoc', tipoDoc);
     if (fechaDesde) params = params.set('fechaDesde', fechaDesde);
     if (fechaHasta) params = params.set('fechaHasta', fechaHasta);
+    if (criterioFecha) params = params.set('criterioFecha', criterioFecha);
 
     return this.http.get<PaginatedResponse<DirectorioMotivoDebito>>(`${this.apiUrl}/motivos`, { params });
   }
 
-  obtenerMotivoDetalle(motivo: string, codigoCobertura?: string, tipoDoc?: string, fechaDesde?: string, fechaHasta?: string, page: number = 0, size: number = 1000): Observable<PaginatedResponse<DirectorioPrestacionDetalle>> {
+  obtenerMotivoDetalle(motivo: string, codigoCobertura?: string, tipoDoc?: string, fechaDesde?: string, fechaHasta?: string, page: number = 0, size: number = 1000, criterioFecha?: string): Observable<PaginatedResponse<DirectorioPrestacionDetalle>> {
     let params = new HttpParams()
       .set('motivo', motivo)
       .set('page', page.toString())
@@ -110,6 +123,7 @@ export class DirectorioService {
     if (tipoDoc && tipoDoc !== 'TODOS') params = params.set('tipoDoc', tipoDoc);
     if (fechaDesde) params = params.set('fechaDesde', fechaDesde);
     if (fechaHasta) params = params.set('fechaHasta', fechaHasta);
+    if (criterioFecha) params = params.set('criterioFecha', criterioFecha);
 
     return this.http.get<PaginatedResponse<DirectorioPrestacionDetalle>>(`${this.apiUrl}/motivo-detalle`, { params });
   }
@@ -188,12 +202,13 @@ export class DirectorioService {
    * Retorna 2 datasets ("Refacturado" y "Pérdida") con top 10 de glosas.
    * Pensado para un gráfico de barras apiladas (Pareto de motivos de débito).
    */
-  getParetoMotivos(codigoCobertura?: string, tipoDoc?: string, fechaDesde?: string, fechaHasta?: string): Observable<DatasetGraficoDTO[]> {
+  getParetoMotivos(codigoCobertura?: string, tipoDoc?: string, fechaDesde?: string, fechaHasta?: string, criterioFecha?: string): Observable<DatasetGraficoDTO[]> {
     let params = new HttpParams();
     if (codigoCobertura && codigoCobertura !== 'TODAS') params = params.set('codigoCobertura', codigoCobertura);
     if (tipoDoc && tipoDoc !== 'TODOS') params = params.set('tipoDoc', tipoDoc);
     if (fechaDesde) params = params.set('fechaDesde', fechaDesde);
     if (fechaHasta) params = params.set('fechaHasta', fechaHasta);
+    if (criterioFecha) params = params.set('criterioFecha', criterioFecha);
 
     return this.http.get<DatasetGraficoDTO[]>(`${this.apiGraficosUrl}/motivos`, { params });
   }
@@ -202,20 +217,41 @@ export class DirectorioService {
    * GET /api/graficos/cuenta-corriente
    * Retorna el árbol a 3 niveles (Financiador -> Período -> Comprobante)
    * para la tabla de Cuenta Corriente.
+   * @param criterioFecha 'periodo' (por defecto) filtra por campo periodo de la FC Madre;
+   *                      'fecha' filtra por fecha de emisión de la FC Madre.
    */
   getCuentaCorrienteTresNiveles(
     financiador?: string,
     periodo?: string,
     fechaDesde?: string,
-    fechaHasta?: string
+    fechaHasta?: string,
+    criterioFecha: 'periodo' | 'fecha' = 'periodo'
   ): Observable<CcFinanciadorDTO[]> {
     let params = new HttpParams();
     if (financiador && financiador !== 'TODAS') params = params.set('financiador', financiador);
     if (periodo) params = params.set('periodo', periodo);
     if (fechaDesde) params = params.set('fechaDesde', fechaDesde);
     if (fechaHasta) params = params.set('fechaHasta', fechaHasta);
+    params = params.set('criterioFecha', criterioFecha);
 
     return this.http.get<CcFinanciadorDTO[]>(`${this.apiGraficosUrl}/cuenta-corriente`, { params });
+  }
+
+  /**
+   * GET /api/graficos/recibos-no-imputados
+   * Retorna los recibos que no han sido imputados aún (asociadogrupo vacío).
+   */
+  getRecibosNoImputados(
+    financiador?: string,
+    fechaDesde?: string,
+    fechaHasta?: string
+  ): Observable<ReciboSinImputarDTO[]> {
+    let params = new HttpParams();
+    if (financiador && financiador !== 'TODAS') params = params.set('financiador', financiador);
+    if (fechaDesde) params = params.set('fechaDesde', fechaDesde);
+    if (fechaHasta) params = params.set('fechaHasta', fechaHasta);
+
+    return this.http.get<ReciboSinImputarDTO[]>(`${this.apiGraficosUrl}/recibos-no-imputados`, { params });
   }
 
   /**
@@ -238,13 +274,31 @@ export class DirectorioService {
    * @param medico      filtro opcional por profesional / médico
    * @param periodo     filtro opcional por período YYYY-MM
    */
-  getTrazabilidad(financiador?: string, medico?: string, periodo?: string, fechaDesde?: string, fechaHasta?: string): Observable<CadenaTrazabilidadDTO[]> {
+  getTrazabilidad(
+    financiador?: string,
+    medico?: string,
+    periodo?: string,
+    fechaDesde?: string,
+    fechaHasta?: string,
+    ptovta?: number | string,
+    letra?: string,
+    numero?: number | string
+  ): Observable<CadenaTrazabilidadDTO[]> {
     let params = new HttpParams();
     if (financiador) params = params.set('financiador', financiador);
     if (medico) params = params.set('medico', medico);
     if (periodo) params = params.set('periodo', periodo);
     if (fechaDesde) params = params.set('fechaDesde', fechaDesde);
     if (fechaHasta) params = params.set('fechaHasta', fechaHasta);
+    if (ptovta !== undefined && ptovta !== null && String(ptovta).trim() !== '' && String(ptovta).toUpperCase() !== 'TODOS') {
+      params = params.set('ptovta', String(ptovta).trim());
+    }
+    if (letra && letra.trim() !== '' && letra.trim().toUpperCase() !== 'TODAS') {
+      params = params.set('letra', letra.trim().toUpperCase());
+    }
+    if (numero !== undefined && numero !== null && String(numero).trim() !== '') {
+      params = params.set('numero', String(numero).trim());
+    }
 
     return this.http.get<CadenaTrazabilidadDTO[]>(`${this.apiGraficosUrl}/trazabilidad`, { params });
   }
@@ -277,11 +331,12 @@ export class DirectorioService {
    * @param fechaDesde fecha límite inferior opcional (YYYY-MM-DD)
    * @param fechaHasta fecha límite superior opcional (YYYY-MM-DD)
    */
-  getDesempenoGlobal(periodo?: string, fechaDesde?: string, fechaHasta?: string): Observable<DesempenoGlobalDTO> {
+  getDesempenoGlobal(periodo?: string, fechaDesde?: string, fechaHasta?: string, criterioFecha?: string): Observable<DesempenoGlobalDTO> {
     let params = new HttpParams();
     if (periodo && periodo !== 'TODOS') params = params.set('periodo', periodo);
     if (fechaDesde) params = params.set('fechaDesde', fechaDesde);
     if (fechaHasta) params = params.set('fechaHasta', fechaHasta);
+    if (criterioFecha) params = params.set('criterioFecha', criterioFecha);
 
     return this.http.get<DesempenoGlobalDTO>(`${this.apiGraficosUrl}/desempeno`, { params });
   }
@@ -291,11 +346,12 @@ export class DirectorioService {
    * Retorna únicamente las métricas de desempeño por Analistas de Débito
    * de forma directa y optimizada.
    */
-  getDesempenoAnalistas(periodo?: string, fechaDesde?: string, fechaHasta?: string): Observable<MetricaAnalistaDTO[]> {
+  getDesempenoAnalistas(periodo?: string, fechaDesde?: string, fechaHasta?: string, criterioFecha?: string): Observable<MetricaAnalistaDTO[]> {
     let params = new HttpParams();
     if (periodo && periodo !== 'TODOS') params = params.set('periodo', periodo);
     if (fechaDesde) params = params.set('fechaDesde', fechaDesde);
     if (fechaHasta) params = params.set('fechaHasta', fechaHasta);
+    if (criterioFecha) params = params.set('criterioFecha', criterioFecha);
 
     return this.http.get<MetricaAnalistaDTO[]>(`${this.apiGraficosUrl}/desempeno/analistas`, { params });
   }
@@ -305,11 +361,19 @@ export class DirectorioService {
    * Retorna únicamente las métricas de desempeño por Usuarios de Carga / Operadores
    * de forma directa y optimizada.
    */
-  getDesempenoOperadores(periodo?: string, fechaDesde?: string, fechaHasta?: string): Observable<MetricaOperadorDTO[]> {
+  getDesempenoOperadores(
+    periodo?: string,
+    fechaDesde?: string,
+    fechaHasta?: string,
+    criterioFecha?: string,
+    tipoRegistro: 'Ambulatorios' | 'Internados' | 'Todos' = 'Ambulatorios'
+  ): Observable<MetricaOperadorDTO[]> {
     let params = new HttpParams();
     if (periodo && periodo !== 'TODOS') params = params.set('periodo', periodo);
     if (fechaDesde) params = params.set('fechaDesde', fechaDesde);
     if (fechaHasta) params = params.set('fechaHasta', fechaHasta);
+    if (criterioFecha) params = params.set('criterioFecha', criterioFecha);
+    if (tipoRegistro) params = params.set('tipoRegistro', tipoRegistro);
 
     return this.http.get<MetricaOperadorDTO[]>(`${this.apiGraficosUrl}/desempeno/operadores`, { params });
   }
@@ -319,13 +383,78 @@ export class DirectorioService {
    * Retorna únicamente las métricas de desempeño por Prestadores / Médicos
    * de forma directa y optimizada.
    */
-  getDesempenoMedicos(periodo?: string, fechaDesde?: string, fechaHasta?: string): Observable<MetricaMedicoDTO[]> {
+  getDesempenoMedicos(periodo?: string, fechaDesde?: string, fechaHasta?: string, criterioFecha?: string): Observable<MetricaMedicoDTO[]> {
     let params = new HttpParams();
     if (periodo && periodo !== 'TODOS') params = params.set('periodo', periodo);
     if (fechaDesde) params = params.set('fechaDesde', fechaDesde);
     if (fechaHasta) params = params.set('fechaHasta', fechaHasta);
+    if (criterioFecha) params = params.set('criterioFecha', criterioFecha);
 
     return this.http.get<MetricaMedicoDTO[]>(`${this.apiGraficosUrl}/desempeno/medicos`, { params });
+  }
+
+  getPrestacionesFacturadas(
+    codigoCobertura?: string,
+    tipoDoc?: string,
+    fechaDesde?: string,
+    fechaHasta?: string,
+    criterioFecha?: string,
+    tipoRegistro?: string,
+    medico?: string,
+    prestacion?: string,
+    page: number = 0,
+    size: number = 50,
+    sortBy?: string,
+    sortDir?: string
+  ): Observable<DirectorioPrestacionesResponse> {
+    let params = new HttpParams()
+      .set('page', page.toString())
+      .set('size', size.toString());
+
+    if (codigoCobertura && codigoCobertura !== 'TODAS') params = params.set('codigoCobertura', codigoCobertura);
+    if (tipoDoc && tipoDoc !== 'TODOS') params = params.set('tipoDoc', tipoDoc);
+    if (fechaDesde) params = params.set('fechaDesde', fechaDesde);
+    if (fechaHasta) params = params.set('fechaHasta', fechaHasta);
+    if (criterioFecha) params = params.set('criterioFecha', criterioFecha);
+    if (tipoRegistro && tipoRegistro !== 'TODOS') params = params.set('tipoRegistro', tipoRegistro);
+    if (medico && medico.trim()) params = params.set('medico', medico.trim());
+    if (prestacion && prestacion.trim()) params = params.set('prestacion', prestacion.trim());
+    if (sortBy && sortBy.trim()) params = params.set('sortBy', sortBy.trim());
+    if (sortDir && sortDir.trim()) params = params.set('sortDir', sortDir.trim());
+
+    return this.http.get<DirectorioPrestacionesResponse>(`${this.apiUrl}/prestaciones`, { params });
+  }
+
+  getSugerenciasMedicos(
+    q: string,
+    codigoCobertura?: string,
+    fechaDesde?: string,
+    fechaHasta?: string,
+    criterioFecha?: string
+  ): Observable<string[]> {
+    let params = new HttpParams().set('q', q);
+    if (codigoCobertura && codigoCobertura !== 'TODAS') params = params.set('codigoCobertura', codigoCobertura);
+    if (fechaDesde) params = params.set('fechaDesde', fechaDesde);
+    if (fechaHasta) params = params.set('fechaHasta', fechaHasta);
+    if (criterioFecha) params = params.set('criterioFecha', criterioFecha);
+
+    return this.http.get<string[]>(`${this.apiUrl}/prestaciones/sugerencias-medicos`, { params });
+  }
+
+  getSugerenciasPrestaciones(
+    q: string,
+    codigoCobertura?: string,
+    fechaDesde?: string,
+    fechaHasta?: string,
+    criterioFecha?: string
+  ): Observable<{ codigo: string; descripcion: string }[]> {
+    let params = new HttpParams().set('q', q);
+    if (codigoCobertura && codigoCobertura !== 'TODAS') params = params.set('codigoCobertura', codigoCobertura);
+    if (fechaDesde) params = params.set('fechaDesde', fechaDesde);
+    if (fechaHasta) params = params.set('fechaHasta', fechaHasta);
+    if (criterioFecha) params = params.set('criterioFecha', criterioFecha);
+
+    return this.http.get<{ codigo: string; descripcion: string }[]>(`${this.apiUrl}/prestaciones/sugerencias-prestaciones`, { params });
   }
 }
 

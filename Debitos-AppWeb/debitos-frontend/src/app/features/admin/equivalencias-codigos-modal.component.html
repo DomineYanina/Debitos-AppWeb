@@ -1,0 +1,199 @@
+<div class="eq-modal-backdrop" *ngIf="visible" (click)="onCerrar()">
+  <div class="eq-modal-dialog" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="eq-modal-title">
+
+    <!-- Sprite de iconos vectoriales monocromáticos (estilo Lucide) -->
+    <svg class="eq-sprite" width="0" height="0" aria-hidden="true" focusable="false">
+      <defs>
+        <symbol id="eq-i-arrows" viewBox="0 0 24 24"><path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/></symbol>
+        <symbol id="eq-i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+        <symbol id="eq-i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+        <symbol id="eq-i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+        <symbol id="eq-i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+        <symbol id="eq-i-save" viewBox="0 0 24 24"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/></symbol>
+        <symbol id="eq-i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></symbol>
+        <symbol id="eq-i-alert-triangle" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+        <symbol id="eq-i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+      </defs>
+    </svg>
+
+    <!-- Encabezado -->
+    <header class="eq-modal-header">
+      <div class="eq-title-group">
+        <div class="eq-icon-box" aria-hidden="true">
+          <svg class="eq-ico eq-ico-lg"><use href="#eq-i-arrows"/></svg>
+        </div>
+        <div>
+          <h3 id="eq-modal-title" class="eq-title">Equivalencias de Códigos de Prestaciones</h3>
+          <span class="eq-subtitle">
+            Catálogo bidireccional institución ↔ código interno clínica (Gestión + reglas manuales persistentes)
+          </span>
+        </div>
+      </div>
+      <button type="button" class="btn-close-eq" (click)="onCerrar()" title="Cerrar" aria-label="Cerrar">
+        <svg class="eq-ico"><use href="#eq-i-x"/></svg>
+      </button>
+    </header>
+
+    <!-- Barra de filtros y acciones separadas en dos grupos -->
+    <div class="eq-filters-bar">
+      <div class="eq-filters-left">
+        <div class="eq-filter-field eq-field-cob">
+          <label for="eq-filtro-cob">Cobertura</label>
+          <input id="eq-filtro-cob" type="text" [(ngModel)]="filtroCobertura"
+                 placeholder="Ej. 750, 443" (keyup.enter)="cargarEquivalencias()">
+        </div>
+
+        <div class="eq-filter-field eq-field-grow">
+          <label for="eq-filtro-busq">Código o Descripción</label>
+          <input id="eq-filtro-busq" type="text" [(ngModel)]="filtroBusqueda"
+                 placeholder="Buscar por código interno, institución, descripción o especialidad..."
+                 (keyup.enter)="cargarEquivalencias()">
+        </div>
+
+        <div class="eq-filter-field eq-field-orig">
+          <label for="eq-filtro-origen">Origen</label>
+          <select id="eq-filtro-origen" [(ngModel)]="filtroOrigen" (change)="cargarEquivalencias()">
+            <option value="TODOS">Todos</option>
+            <option value="MANUAL">Solo Manuales</option>
+            <option value="GESTION">Solo Gestión</option>
+          </select>
+        </div>
+
+        <button type="button" class="eq-btn eq-btn-neutral" (click)="cargarEquivalencias()" [disabled]="cargando">
+          <svg class="eq-ico" *ngIf="!cargando"><use href="#eq-i-search"/></svg>
+          <svg class="eq-ico eq-spin" *ngIf="cargando"><use href="#eq-i-refresh"/></svg>
+          <span>{{ cargando ? 'Buscando...' : 'Buscar' }}</span>
+        </button>
+      </div>
+
+      <div class="eq-actions-right">
+        <button type="button" class="eq-btn eq-btn-secondary" (click)="sincronizarDesdeGestion()" [disabled]="sincronizando">
+          <svg class="eq-ico" [class.eq-spin]="sincronizando"><use href="#eq-i-refresh"/></svg>
+          <span>{{ sincronizando ? 'Sincronizando...' : 'Sincronizar Gestión' }}</span>
+        </button>
+
+        <button type="button" class="eq-btn eq-btn-primary" (click)="toggleFormularioAlta()">
+          <svg class="eq-ico" *ngIf="!mostrarFormularioAlta"><use href="#eq-i-plus"/></svg>
+          <svg class="eq-ico" *ngIf="mostrarFormularioAlta"><use href="#eq-i-x"/></svg>
+          <span>{{ mostrarFormularioAlta ? 'Ocultar Alta' : 'Nueva Manual' }}</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mensajes de feedback -->
+    <div class="eq-banner eq-banner-error" *ngIf="errorMsg">
+      <svg class="eq-ico"><use href="#eq-i-alert-triangle"/></svg>
+      <span>{{ errorMsg }}</span>
+    </div>
+    <div class="eq-banner eq-banner-ok" *ngIf="exitoMsg">
+      <svg class="eq-ico"><use href="#eq-i-check-circle"/></svg>
+      <span>{{ exitoMsg }}</span>
+    </div>
+
+    <!-- Formulario de Alta Manual -->
+    <div class="eq-alta-panel" *ngIf="mostrarFormularioAlta">
+      <h4 class="eq-alta-title">Nueva Regla de Equivalencia Manual (nunca es pisada por Gestión)</h4>
+      <div class="eq-alta-grid">
+        <div class="eq-filter-field">
+          <label for="eq-new-cob">Código Cobertura *</label>
+          <input id="eq-new-cob" type="text" [(ngModel)]="nuevaRegla.codigoCobertura" placeholder="Ej. 750">
+        </div>
+        <div class="eq-filter-field">
+          <label for="eq-new-inst">Código Institución (PDF/Excel) *</label>
+          <input id="eq-new-inst" type="text" [(ngModel)]="nuevaRegla.codigoInstitucion" placeholder="Ej. 66.70.01 o 667001">
+        </div>
+        <div class="eq-filter-field">
+          <label for="eq-new-int">Código Interno Clínica *</label>
+          <input id="eq-new-int" type="text" [(ngModel)]="nuevaRegla.codigoInterno" placeholder="Ej. 1000">
+        </div>
+        <div class="eq-filter-field">
+          <label for="eq-new-espe">Especialidad (opcional)</label>
+          <input id="eq-new-espe" type="text" [(ngModel)]="nuevaRegla.especialidad" placeholder="Ej. LABORATORIO">
+        </div>
+        <div class="eq-filter-field">
+          <label for="eq-new-desc-inst">Descripción Institución (opcional)</label>
+          <input id="eq-new-desc-inst" type="text" [(ngModel)]="nuevaRegla.descripcionInstitucion" placeholder="Descripción en débito">
+        </div>
+        <div class="eq-filter-field">
+          <label for="eq-new-desc-int">Descripción Interna (opcional)</label>
+          <input id="eq-new-desc-int" type="text" [(ngModel)]="nuevaRegla.descripcionInterna" placeholder="Descripción en amb_liquidado">
+        </div>
+      </div>
+      <div class="eq-alta-footer">
+        <button type="button" class="eq-btn eq-btn-neutral" (click)="toggleFormularioAlta()">Cancelar</button>
+        <button type="button" class="eq-btn eq-btn-primary" (click)="guardarNuevaManual()" [disabled]="guardando">
+          <svg class="eq-ico" *ngIf="!guardando"><use href="#eq-i-save"/></svg>
+          <svg class="eq-ico eq-spin" *ngIf="guardando"><use href="#eq-i-refresh"/></svg>
+          <span>{{ guardando ? 'Guardando...' : 'Guardar Equivalencia' }}</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Tabla de resultados -->
+    <div class="eq-table-container">
+      <div class="eq-loading" *ngIf="cargando">
+        <div class="eq-spinner"></div>
+        <span>Cargando equivalencias...</span>
+      </div>
+
+      <table class="eq-table" *ngIf="!cargando">
+        <thead>
+          <tr>
+            <th style="width: 90px;">Cobertura</th>
+            <th style="width: 145px;">Cód. Institución</th>
+            <th>Desc. Institución</th>
+            <th style="width: 135px;">Cód. Interno</th>
+            <th>Desc. Interna</th>
+            <th style="width: 145px;">Especialidad</th>
+            <th style="width: 95px; text-align: center;">Origen</th>
+            <th style="width: 135px;">Actualizado</th>
+            <th style="width: 64px; text-align: center;">Acción</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let eq of equivalencias">
+            <td><strong class="eq-cob-val eq-num">{{ eq.codigoCobertura }}</strong></td>
+            <td><code class="eq-code eq-code-inst eq-num">{{ eq.codigoInstitucion }}</code></td>
+            <td class="eq-desc-cell" [title]="eq.descripcionInstitucion || ''">{{ eq.descripcionInstitucion || '-' }}</td>
+            <td><code class="eq-code eq-code-int eq-num">{{ eq.codigoInterno }}</code></td>
+            <td class="eq-desc-cell" [title]="eq.descripcionInterna || ''">{{ eq.descripcionInterna || '-' }}</td>
+            <td class="eq-text-cell">{{ eq.especialidad || 'Todas' }}</td>
+            <td style="text-align: center;">
+              <span class="eq-badge" [class.eq-badge-manual]="eq.origen === 'MANUAL'" [class.eq-badge-gestion]="eq.origen !== 'MANUAL'">
+                {{ eq.origen }}
+              </span>
+            </td>
+            <td class="eq-meta-cell eq-num" [title]="eq.usuario ? 'Actualizado por: ' + eq.usuario : ''">
+              {{ eq.fechaActualizacion ? (eq.fechaActualizacion | date:'dd/MM/yyyy HH:mm') : '-' }}
+            </td>
+            <td style="text-align: center;">
+              <button type="button"
+                      class="eq-btn-del"
+                      (click)="eliminarRegla(eq)"
+                      [disabled]="eliminandoId === eq.id"
+                      title="Eliminar equivalencia"
+                      aria-label="Eliminar equivalencia">
+                <svg class="eq-ico" *ngIf="eliminandoId !== eq.id"><use href="#eq-i-trash"/></svg>
+                <svg class="eq-ico eq-spin" *ngIf="eliminandoId === eq.id"><use href="#eq-i-refresh"/></svg>
+              </button>
+            </td>
+          </tr>
+          <tr *ngIf="equivalencias.length === 0">
+            <td colspan="9" class="eq-empty-row">
+              No se encontraron equivalencias activas con los filtros actuales.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Pie -->
+    <footer class="eq-modal-footer">
+      <span class="eq-count-note eq-num">
+        Mostrando {{ equivalencias.length | number }} equivalencia(s) activa(s) (máx. 200 por búsqueda).
+      </span>
+      <button type="button" class="eq-btn eq-btn-close-footer" (click)="onCerrar()">Cerrar</button>
+    </footer>
+
+  </div>
+</div>

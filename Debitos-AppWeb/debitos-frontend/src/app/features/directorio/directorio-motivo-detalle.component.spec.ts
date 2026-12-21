@@ -3,6 +3,7 @@ import { Router, provideRouter, ActivatedRoute, convertToParamMap } from '@angul
 import { of, throwError } from 'rxjs';
 import { DirectorioMotivoDetalleComponent } from './directorio-motivo-detalle.component';
 import { DirectorioService } from '../../core/services/directorio.service';
+import { ExcelExportService } from '../../core/services/excel-export';
 import { vi } from 'vitest';
 
 describe('DirectorioMotivoDetalleComponent', () => {
@@ -30,7 +31,8 @@ describe('DirectorioMotivoDetalleComponent', () => {
       motivoDebito: 'Falta de autorización',
       comentariosDebito: 'Sin orden adjunta en el expediente',
       importeDebitado: 4500,
-      debitoAceptado: true
+      debitoAceptado: true,
+      operador: 'OPERADOR_JUAN'
     },
     {
       id: 2,
@@ -47,10 +49,11 @@ describe('DirectorioMotivoDetalleComponent', () => {
       ptovtaDoc: 1,
       numeroDoc: 302,
       fechaDoc: '2026-08-22',
-      motivoDebito: 'Falta de autorización',
+      motivoDebito: 'Falta de autorización/Token',
       comentariosDebito: '',
       importeDebitado: 8000,
-      debitoAceptado: false
+      debitoAceptado: false,
+      operador: 'OPERADOR_ANA'
     }
   ];
 
@@ -67,7 +70,7 @@ describe('DirectorioMotivoDetalleComponent', () => {
         {
           provide: ActivatedRoute,
           useValue: {
-            paramMap: of(convertToParamMap({ motivoId: encodeURIComponent('Falta de autorización') })),
+            paramMap: of(convertToParamMap({ motivoId: encodeURIComponent('Falta de autorización/Token') })),
             queryParamMap: of(convertToParamMap({
               codigoCobertura: 'OSDE',
               tipoDoc: 'FCE',
@@ -89,10 +92,10 @@ describe('DirectorioMotivoDetalleComponent', () => {
 
   it('debería crearse y cargar prestaciones para el motivo indicado', () => {
     expect(component).toBeTruthy();
-    expect(component.motivo).toBe('Falta de autorización');
+    expect(component.motivo).toBe('Falta de autorización/Token');
     expect(component.codigoCobertura).toBe('OSDE');
     expect(component.tipoDoc).toBe('FCE');
-    expect(directorioServiceSpy.obtenerMotivoDetalle).toHaveBeenCalledWith('Falta de autorización', 'OSDE', 'FCE', '2026-08-01', '2026-08-31');
+    expect(directorioServiceSpy.obtenerMotivoDetalle).toHaveBeenCalledWith('Falta de autorización/Token', 'OSDE', 'FCE', '2026-08-01', '2026-08-31', 0, 1000, 'periodo');
     expect(component.prestaciones.length).toBe(2);
     expect(component.totalMontoDebitado).toBe(12500);
     expect(component.totalCasos).toBe(2);
@@ -144,6 +147,13 @@ describe('DirectorioMotivoDetalleComponent', () => {
     expect(component.prestacionesFiltradas[0].paciente).toBe('GARCIA MARIA');
     expect(component.totalMontoFiltrado).toBe(4500);
     expect(component.hayFiltrosActivos).toBe(true);
+  });
+
+  it('debería filtrar por operador en búsqueda rápida de texto', () => {
+    component.filtroBusqueda = 'OPERADOR_ANA';
+    expect(component.prestacionesFiltradas.length).toBe(1);
+    expect(component.prestacionesFiltradas[0].operador).toBe('OPERADOR_ANA');
+    expect(component.totalMontoFiltrado).toBe(8000);
   });
 
   it('debería filtrar por prestación médica seleccionada', () => {
@@ -334,5 +344,36 @@ describe('DirectorioMotivoDetalleComponent', () => {
     directorioServiceSpy.obtenerMotivoDetalle.mockReturnValue(throwError(() => new Error('err')));
     component.cargarDetalle();
     expect(component.cargando).toBe(false);
+  });
+
+  it('debería renderizar el botón Exportar a Excel y llamar a excelExportService.exportarDetalleMotivo al hacer click', async () => {
+    const excelService = TestBed.inject(ExcelExportService);
+    const exportSpy = vi.spyOn(excelService, 'exportarDetalleMotivo').mockResolvedValue();
+
+    const exportBtn = fixture.nativeElement.querySelector('#btn-export-motivo-detalle');
+    expect(exportBtn).toBeTruthy();
+    expect(exportBtn.textContent).toContain('Exportar a Excel');
+
+    await component.exportarExcel();
+
+    expect(exportSpy).toHaveBeenCalled();
+    const args = exportSpy.mock.calls[0];
+    expect(args[0].length).toBe(2);
+    expect(args[1].motivo).toBe('Falta de autorización/Token');
+    expect(args[2].solapaTitulo).toContain('Falta de autorización/Token');
+  });
+
+  it('exportarExcel no debería llamar al servicio si ya está exportando o si no hay prestaciones', async () => {
+    const excelService = TestBed.inject(ExcelExportService);
+    const exportSpy = vi.spyOn(excelService, 'exportarDetalleMotivo').mockResolvedValue();
+
+    component.exportandoExcel = true;
+    await component.exportarExcel();
+    expect(exportSpy).not.toHaveBeenCalled();
+
+    component.exportandoExcel = false;
+    component.prestaciones = [];
+    await component.exportarExcel();
+    expect(exportSpy).not.toHaveBeenCalled();
   });
 });

@@ -52,11 +52,21 @@ describe('LoginComponent', () => {
     expect(mockAuthService.logout).toHaveBeenCalled();
   });
 
-  it('debería realizar login exitoso, guardar token y navegar a /auditoria', () => {
+  it('debería realizar login exitoso, guardar token y navegar a /admin si rol es ADMIN', () => {
     component.loginForm.setValue({ usuario: 'admin', password: '123' });
     component.onSubmit();
 
     expect(mockAuthService.guardarToken).toHaveBeenCalledWith('abc', 'admin', 'ADMIN');
+    expect(router.navigate).toHaveBeenCalledWith(['/admin']);
+    expect(component.cargando).toBe(false);
+  });
+
+  it('debería navegar a /auditoria si el rol es GERENTE_DEBITOS u OPERADOR', () => {
+    mockAuthService.loginResult = of({ token: 'xyz', usuario: 'gerente', rol: 'GERENTE_DEBITOS' });
+    component.loginForm.setValue({ usuario: 'gerente', password: '123' });
+    component.onSubmit();
+
+    expect(mockAuthService.guardarToken).toHaveBeenCalledWith('xyz', 'gerente', 'GERENTE_DEBITOS');
     expect(router.navigate).toHaveBeenCalledWith(['/auditoria']);
     expect(component.cargando).toBe(false);
   });
@@ -72,7 +82,7 @@ describe('LoginComponent', () => {
     expect(component.cargando).toBe(false);
   });
 
-  it('debería mostrar mensaje de servidor no disponible si el status es 0 o 500', () => {
+  it('debería diferenciar error de conexión (status 0) de error interno del servidor (status 500)', () => {
     const errorServerDown = new HttpErrorResponse({ status: 0, statusText: 'Unknown Error' });
     mockAuthService.loginResult = throwError(() => errorServerDown);
 
@@ -81,6 +91,11 @@ describe('LoginComponent', () => {
 
     expect(component.mensajeError).toBe('El servidor no está disponible. Por favor, verifique que el servicio esté activo o intente más tarde.');
     expect(component.cargando).toBe(false);
+
+    const error500 = new HttpErrorResponse({ status: 500, statusText: 'Internal Server Error' });
+    mockAuthService.loginResult = throwError(() => error500);
+    component.onSubmit();
+    expect(component.mensajeError).toBe('El servidor devolvió un error interno (500). Por favor, intente nuevamente o revise los logs del servicio.');
 
     // Status desconocido
     const errorGenerico = new HttpErrorResponse({ status: 418, statusText: 'Teapot' });
@@ -209,5 +224,19 @@ describe('LoginComponent', () => {
     c3.cargandoCambioClave = false;
     f3.detectChanges();
     expect(f3.nativeElement).toBeTruthy();
+  });
+
+  it('debería contener los inputs de usuario y contraseña con sus atributos en el formulario principal', () => {
+    const compiled = fixture.nativeElement as HTMLElement;
+    const inputUsuario = compiled.querySelector('#usuario') as HTMLInputElement;
+    const inputPassword = compiled.querySelector('#password') as HTMLInputElement;
+
+    expect(inputUsuario).toBeTruthy();
+    expect(inputUsuario.placeholder).toBe('Ingresá tu usuario');
+    expect(inputUsuario.getAttribute('autocomplete')).toBe('username');
+
+    expect(inputPassword).toBeTruthy();
+    expect(inputPassword.placeholder).toBe('Ingresá tu contraseña');
+    expect(inputPassword.getAttribute('autocomplete')).toBe('current-password');
   });
 });

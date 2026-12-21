@@ -35,6 +35,8 @@ public class CacheConfig {
     public static final String CACHE_TRAZABILIDAD = "directorio_trazabilidad";
     public static final String CACHE_BUCLES = "directorio_bucles";
     public static final String CACHE_CUENTA_CORRIENTE = "directorio_cuenta_corriente";
+    public static final String CACHE_EQUIVALENCIAS_CODIGOS = "equivalencias_codigos_prestacion";
+    public static final String CACHE_ADMIN_REPORTES_FILTROS = "admin_reportes_debitos_filtros";
 
     private CacheManager cacheManager;
 
@@ -58,20 +60,23 @@ public class CacheConfig {
                 CACHE_MEDICOS,
                 CACHE_TRAZABILIDAD,
                 CACHE_BUCLES,
-                CACHE_CUENTA_CORRIENTE
+                CACHE_CUENTA_CORRIENTE,
+                CACHE_EQUIVALENCIAS_CODIGOS,
+                CACHE_ADMIN_REPORTES_FILTROS
         );
         manager.setCaffeine(Caffeine.newBuilder()
-                .maximumSize(500)
-                .expireAfterWrite(15, TimeUnit.MINUTES)
+                .maximumSize(2000)
+                .expireAfterWrite(30, TimeUnit.MINUTES)
                 .recordStats());
         this.cacheManager = manager;
         return manager;
     }
 
     /**
-     * Desalojo automático programado cada 10 minutos para asegurar frescura de métricas agregadas.
+     * Desalojo programado deshabilitado para evitar caídas súbitas de rendimiento (cache stampede).
+     * La expiración natural se gestiona automáticamente por Caffeine con expireAfterWrite(30, TimeUnit.MINUTES)
+     * y los cambios de datos disparan desalojarCacheTablero() de manera selectiva.
      */
-    @Scheduled(fixedRate = 600000) // 10 minutos en milisegundos
     public void vaciarCacheProgramada() {
         if (cacheManager != null) {
             for (String cacheName : cacheManager.getCacheNames()) {
@@ -80,7 +85,7 @@ public class CacheConfig {
                     cache.clear();
                 }
             }
-            log.info("Caché en memoria del Tablero de Control desalojada automáticamente tras 10 minutos.");
+            log.info("Caché en memoria del Tablero de Control desalojada.");
         }
     }
 
@@ -105,7 +110,8 @@ public class CacheConfig {
                     CACHE_MEDICOS,
                     CACHE_TRAZABILIDAD,
                     CACHE_BUCLES,
-                    CACHE_CUENTA_CORRIENTE)) {
+                    CACHE_CUENTA_CORRIENTE,
+                    CACHE_ADMIN_REPORTES_FILTROS)) {
                 var cache = cacheManager.getCache(cacheName);
                 if (cache != null) {
                     cache.clear();

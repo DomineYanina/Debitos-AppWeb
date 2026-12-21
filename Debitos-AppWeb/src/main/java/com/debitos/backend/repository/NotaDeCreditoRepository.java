@@ -39,7 +39,13 @@ public interface NotaDeCreditoRepository extends JpaRepository<NotaDeCredito, In
 
     List<NotaDeCredito> findByCabecera_Id(Long idCabecera);
 
+    @Query(value = "SELECT CASE WHEN EXISTS (SELECT 1 FROM notadecredito WHERE idcabecera = :idCabecera) THEN true ELSE false END", nativeQuery = true)
+    boolean existsByCabeceraId(@Param("idCabecera") Long idCabecera);
+
     List<NotaDeCredito> findByCabecera_IdIn(java.util.Collection<Long> idCabeceras);
+
+    @Query("SELECT DISTINCT nc.cabecera.id FROM NotaDeCredito nc WHERE nc.cabecera.id IN :idCabeceras")
+    java.util.Set<Long> findCabeceraIdsConPrestaciones(@Param("idCabeceras") java.util.Collection<Long> idCabeceras);
 
     @Query("""
         SELECT new com.debitos.backend.dto.NotaCreditoLigeraDTO(
@@ -71,7 +77,42 @@ public interface NotaDeCreditoRepository extends JpaRepository<NotaDeCredito, In
     @Query(value = "SELECT * FROM notadecredito WHERE id_prestacion IN :idsPrestaciones AND (id_notadedebito IS NULL OR id_notadedebito = 0)", nativeQuery = true)
     List<NotaDeCredito> findByPrestacionIdInAndNotaDeDebitoPadreIsNull(@Param("idsPrestaciones") java.util.Collection<Integer> idsPrestaciones);
 
+    @Query(value = """
+        SELECT nc.id_prestacion,
+               nc.idcabecera,
+               nc.importedebitado,
+               nc.motivodedebito,
+               nc.debitoaceptado,
+               nc.motivoderefactura,
+               nc.importederefactura,
+               c.comprobante,
+               c.tipo,
+               c.letra,
+               c.ptovta,
+               c.numero
+        FROM notadecredito nc
+        LEFT JOIN cabecera c ON nc.idcabecera = c.id
+        WHERE nc.id_prestacion IN :idsPrestaciones
+          AND (nc.id_notadedebito IS NULL OR nc.id_notadedebito = 0)
+        """, nativeQuery = true)
+    List<Object[]> findResumenBloqueoPorPrestacionIds(@Param("idsPrestaciones") java.util.Collection<Integer> idsPrestaciones);
+
     Optional<NotaDeCredito> findByNotaDeDebitoPadreId(Integer idNotaDeDebito);
+
+    @Query(value = """
+        SELECT nc.* FROM notadecredito nc
+        INNER JOIN notadedebito nd ON nc.id_notadedebito = nd.id
+        INNER JOIN cabecera c ON nd.idcabecera = c.id
+        WHERE UPPER(c.letra) = UPPER(:letra)
+          AND c.ptovta = :ptovta
+          AND c.numero = :numero
+          AND nc.id_prestacion IN :idsPrestacion
+        """, nativeQuery = true)
+    List<NotaDeCredito> findByNdPadreCabeceraAndPrestacionIds(
+            @Param("letra") String letra,
+            @Param("ptovta") Integer ptovta,
+            @Param("numero") Integer numero,
+            @Param("idsPrestacion") java.util.Collection<Integer> idsPrestacion);
 
     @Query(value = """
         SELECT CASE
@@ -178,11 +219,14 @@ public interface NotaDeCreditoRepository extends JpaRepository<NotaDeCredito, In
                nc.prestacionenglobante AS "prestacionEnglobante",
                nc.motivoderefactura AS "motivoRefactura", nc.importederefactura AS "importeRefactura", 
                ndPadre.comentarios AS "comentarioPrevio", nc.comentarios AS comentarios,
-               nc.id_notadedebito AS "idNotaDeDebito"
+               nc.id_notadedebito AS "idNotaDeDebito",
+               c_fc.tipo AS "facturaOrigenTipo", c_fc.letra AS "facturaOrigenLetra", c_fc.ptovta AS "facturaOrigenPtovta", c_fc.numero AS "facturaOrigenNumero",
+               CASE WHEN alm.id_amb_liquidado IS NOT NULL THEN true ELSE false END AS "esManual"
         FROM notadecredito nc
         INNER JOIN cabecera c_nc ON nc.idcabecera = c_nc.id
         LEFT JOIN notadedebito ndPadre ON nc.id_notadedebito = ndPadre.id
         JOIN amb_liquidado al ON nc.id_prestacion = al.id
+        LEFT JOIN amb_liquidado_manual alm ON al.id = alm.id_amb_liquidado
         INNER JOIN cabecera c_fc ON al.idcabecera = c_fc.id
         WHERE c_nc.tipo IN :tipos AND UPPER(c_nc.letra) = UPPER(:letra) AND c_nc.ptovta = :ptovta AND c_nc.numero = :numero
         """, nativeQuery = true)
@@ -191,6 +235,35 @@ public interface NotaDeCreditoRepository extends JpaRepository<NotaDeCredito, In
     default List<PrestacionAuditoriaDTO> findPrestacionesPorNotaCredito(String letra, Integer ptovta, Integer numero) {
         return findPrestacionesPorNotaCredito(java.util.List.of("NC", "NCE"), letra, ptovta, numero);
     }
+
+    @Query("""
+        SELECT DISTINCT new com.debitos.backend.dto.DocumentoAsociadoDTO(cFc.tipo, cFc.letra, cFc.ptovta, cFc.numero, cFc.fecha)
+        FROM NotaDeCredito nc
+        JOIN nc.cabecera cNc
+        JOIN nc.prestacion al
+        JOIN al.cabecera cFc
+        WHERE cNc.tipo IN :tipos
+          AND UPPER(cNc.letra) = UPPER(:letra)
+          AND cNc.ptovta = :ptovta
+          AND cNc.numero = :numero
+          AND cFc.tipo IS NOT NULL
+          AND cFc.letra IS NOT NULL
+          AND cFc.numero IS NOT NULL
+          AND cFc.ptovta IS NOT NULL
+    """)
+    List<DocumentoAsociadoDTO> findFacturasAsociadasANc(@Param("tipos") java.util.Collection<String> tipos, @Param("letra") String letra, @Param("ptovta") Integer ptovta, @Param("numero") Integer numero);
+
+    default List<DocumentoAsociadoDTO> findFacturasAsociadasANc(String letra, Integer ptovta, Integer numero) {
+        return findFacturasAsociadasANc(java.util.List.of("NC", "NCE"), letra, ptovta, numero);
+    }
+
+    @Query(value = """
+        SELECT DISTINCT nc.idcabecera, al.idcabecera
+        FROM notadecredito nc
+        JOIN amb_liquidado al ON nc.id_prestacion = al.id
+        WHERE al.idcabecera IN :facturaIds
+        """, nativeQuery = true)
+    List<Object[]> findNcCabeceraIdsPorFacturaIds(@Param("facturaIds") java.util.Collection<Long> facturaIds);
 
     @Query(value = """
         SELECT DISTINCT 
@@ -269,7 +342,13 @@ public interface NotaDeCreditoRepository extends JpaRepository<NotaDeCredito, In
         SELECT
           COALESCE(NULLIF(TRIM(nc.motivodedebito), ''), 'Sin motivo especificado') AS motivo,
           SUM(COALESCE(nc.importederefactura, 0)) AS refacturado,
-          SUM(CASE WHEN nc.debitoaceptado = true THEN COALESCE(nc.importedebitado, 0) ELSE 0 END) AS perdida
+          SUM(
+            CASE 
+              WHEN nc.debitoaceptado = true THEN
+                GREATEST(0, COALESCE(nc.importedebitado, 0) - COALESCE(nc.importederefactura, 0))
+              ELSE 0 
+            END
+          ) AS perdida
         FROM notadecredito nc
         GROUP BY 1
         ORDER BY 2 DESC, 3 DESC

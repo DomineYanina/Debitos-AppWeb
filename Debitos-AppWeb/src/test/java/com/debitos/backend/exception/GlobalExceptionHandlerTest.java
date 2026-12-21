@@ -71,4 +71,61 @@ class GlobalExceptionHandlerTest {
         assertEquals(500, response.getBody().getStatus());
         assertTrue(response.getBody().getMessage().contains("Null reference"));
     }
+
+    @Test
+    @DisplayName("Captura AsyncRequestNotUsableException y ClientAbortException sin lanzar 500 ni ensuciar logs")
+    void testHandleClientAbort() {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getRequestURI()).thenReturn("/api/graficos/balance");
+
+        org.apache.catalina.connector.ClientAbortException clientAbort = new org.apache.catalina.connector.ClientAbortException("Client abort");
+        assertDoesNotThrow(() -> handler.handleClientAbort(clientAbort, request));
+
+        org.springframework.web.context.request.async.AsyncRequestNotUsableException asyncEx =
+                new org.springframework.web.context.request.async.AsyncRequestNotUsableException("Async response not usable");
+        assertDoesNotThrow(() -> handler.handleClientAbort(asyncEx, request));
+
+        // Prueba cuando viene anidada en una Exception genérica
+        Exception wrapped = new RuntimeException("Error en stream", new java.io.IOException("Se ha anulado una conexión establecida por el software en su equipo host."));
+        ResponseEntity<ApiErrorResponse> response = handler.handleGenericException(wrapped, request);
+        assertNull(response, "Debe retornar null sin enviar respuesta porque el cliente ya canceló la conexión");
+    }
+
+    @Test
+    @DisplayName("Oculta el SQL crudo ante un statement timeout de PostgreSQL y devuelve mensaje amigable")
+    void testHandleDatabaseTimeoutException() {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getRequestURI()).thenReturn("/api/auditoria/buscar");
+
+        Exception pgTimeout = new RuntimeException(
+                "JDBC exception executing SQL [ERROR: canceling statement due to statement timeout] [SELECT * FROM amb_liquidado]",
+                new java.sql.SQLException("ERROR: canceling statement due to statement timeout")
+        );
+
+        ResponseEntity<ApiErrorResponse> response = handler.handleGenericException(pgTimeout, request);
+
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertTrue(response.getBody().getMessage().contains("tiempo máximo de espera"));
+        assertFalse(response.getBody().getMessage().contains("SELECT * FROM"));
+    }
+
+    @Test
+    @DisplayName("Oculta el SQL crudo ante errores genéricos de base de datos")
+    void testHandleDatabaseException() {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getRequestURI()).thenReturn("/api/auditoria/buscar");
+
+        Exception sqlErr = new RuntimeException(
+                "JDBC exception executing SQL [SELECT secret FROM tabla]",
+                new java.sql.SQLException("relation does not exist")
+        );
+
+        ResponseEntity<ApiErrorResponse> response = handler.handleGenericException(sqlErr, request);
+
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertTrue(response.getBody().getMessage().contains("base de datos"));
+        assertFalse(response.getBody().getMessage().contains("SELECT secret"));
+    }
 }

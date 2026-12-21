@@ -1,5 +1,6 @@
 package com.debitos.backend.dto;
 
+import com.debitos.backend.dto.importacion.HuellaArchivoDTO;
 import java.util.List;
 
 public class NuevaNotaCreditoRequest {
@@ -10,6 +11,7 @@ public class NuevaNotaCreditoRequest {
     private String usuario;
     private DatosNotaDTO datosNota;
     private List<RegistroAuditoriaDTO> registros;
+    private HuellaArchivoDTO huellaArchivo;
 
     public String getOrigen() {
         return origen;
@@ -65,5 +67,13 @@ public class NuevaNotaCreditoRequest {
 
     public void setRegistros(List<RegistroAuditoriaDTO> registros) {
         this.registros = registros;
+    }
+
+    public HuellaArchivoDTO getHuellaArchivo() {
+        return huellaArchivo;
+    }
+
+    public void setHuellaArchivo(HuellaArchivoDTO huellaArchivo) {
+        this.huellaArchivo = huellaArchivo;
     }
 }

@@ -61,9 +61,14 @@ export interface DirectorioGrupoFactura {
 
 export interface DirectorioMotivoDebito {
   motivo: string;
+  categoria?: string;
   montoTotal: number;
   porcentaje: number;
   cantidadCasos: number;
+  montoAceptado?: number;
+  montoRefacturado?: number;
+  porcentajeAceptados?: number;
+  porcentajeRefacturados?: number;
   color?: string;
   _originalIndex?: number;
 }
@@ -87,6 +92,67 @@ export interface DirectorioPrestacionDetalle {
   comentariosDebito: string;
   importeDebitado: number;
   debitoAceptado: boolean | null;
+  operador?: string;
+
+  // Bloque 1: notadecredito
+  motivoRefactura?: string;
+  importeRefactura?: number;
+  prestacionEnglobante?: string;
+  usuarioAuditor?: string;
+  comentariosRefactura?: string;
+  fechaRegistroDebito?: string;
+
+  // Bloque 2: cabecera NC
+  ncTipo?: string;
+  ncLetra?: string;
+  ncPtovta?: number;
+  ncNumero?: number;
+  ncFechaEmision?: string;
+  ncPeriodo?: string;
+  ncDebe?: number;
+  ncHaber?: number;
+  ncTipoRegistro?: string;
+  ncCodigoCobertura?: string;
+  ncCobertura?: string;
+
+  // Bloque 3: amb_liquidado
+  nroDoc?: number | string;
+  hc?: string;
+  cantidad?: number;
+  coseguro?: number;
+  reintegro?: number;
+  impNoCubierto?: number;
+  periodoPrestacion?: string;
+  especialista?: number;
+  ayudantes?: number;
+  anestesista?: number;
+  gastos?: number;
+  iva?: number;
+  total?: number;
+  totalNeto?: number;
+  nroInternacion?: number | string;
+  fechaIngreso?: string;
+  fechaEgreso?: string;
+  opeRecepcion?: string;
+  vo?: string;
+  especialidad?: string;
+  servEspe?: string;
+  derivador?: string;
+  grupo?: string;
+  centrocosto?: string;
+  tipoInternacion?: string;
+  progUrg?: string;
+  operadorLiquida?: string;
+
+  // Bloque 4: cabecera Factura
+  facturaTipo?: string;
+  facturaLetra?: string;
+  facturaPtovta?: number;
+  facturaNumero?: number;
+  facturaFechaEmision?: string;
+  facturaPeriodo?: string;
+  facturaDebe?: number;
+  facturaHaber?: number;
 }
 
 /** Interfaces para gráficos financieros (Chart.js / ng2-charts) */
@@ -105,6 +171,7 @@ export interface CcComprobanteDTO {
   id?: number;
   asociado?: number;
   asociadogrupo?: number;
+  comprobanteAsociado?: string;
   nivel?: number;
   origenTipo?: string;
   tipo: string;
@@ -116,6 +183,10 @@ export interface CcComprobanteDTO {
   refacturacionNd: number;
   cobranzasRc: number;
   saldo: number;
+  letra?: string;
+  ptovta?: number;
+  numero?: number;
+  tienePrestaciones?: boolean;
   expanded?: boolean;
   hijos?: CcComprobanteDTO[];
   _originalIndex?: number;
@@ -214,7 +285,10 @@ export interface DesgloseFinanciadorDTO {
   montoDebitado?: number;
   aceptado?: number;
   refacturado?: number;
+  diferencia?: number;
   distribucionAtencion?: string;
+  porcentajeAmb?: number;
+  porcentajeInt?: number;
   tasaRecupero?: number;
   _originalIndex?: number;
 }
@@ -225,6 +299,7 @@ export interface DesgloseMotivoDTO {
   montoDebitado: number;
   aceptado: number;
   refacturado: number;
+  diferencia?: number;
   financiadores: DesgloseFinanciadorDTO[];
   distribucionAtencion?: string;
   porcentajeAmb?: number;
@@ -241,6 +316,7 @@ export interface MetricaAnalistaDTO {
   cantidadFinanciadores?: number;
   debitosAceptados: number;
   debitosRefacturados: number;
+  diferencia?: number;
   totalTramitado: number;
   ticketPromedio: number;
   tasaRecupero: number;
@@ -259,6 +335,7 @@ export interface MetricaMedicoDTO {
   cantidadRegistros: number;
   debitosAceptados: number;
   debitosRefacturados: number;
+  diferencia?: number;
   totalTramitado: number;
   ticketPromedio: number;
   tasaRecupero: number;
@@ -272,6 +349,7 @@ export interface MetricaOperadorDTO {
   cantidadRegistros: number;
   debitosAceptados: number;
   debitosRefacturados: number;
+  diferencia?: number;
   totalTramitado: number;
   ticketPromedio: number;
   tasaRecupero: number;
@@ -329,4 +407,60 @@ export interface PaginatedResponse<T> {
   last: boolean;
 }
 
+/** Recibo no imputado en Cuenta Corriente */
+export interface ReciboSinImputarDTO {
+  id: number;
+  tipo: string;
+  letra: string;
+  ptovta: number;
+  numero: number;
+  comprobante: string;
+  fecha?: string;
+  periodo?: string;
+  debe: number;
+  haber: number;
+  importe: number;
+  codigoCobertura?: string;
+  cobertura?: string;
+  origen?: string;
+  comprobanteAsociado?: string;
+  asociadogrupo?: number;
+  _originalIndex?: number;
+}
 
+
+
+/** Detalle de Prestación Facturada en Factura Madre */
+export interface DirectorioPrestacionItem {
+  id: number;
+  tipoDoc: string;
+  letraDoc: string;
+  ptovtaDoc: number;
+  numeroDoc: number;
+  fechaPrestacion?: string;
+  fechaDoc?: string;
+  paciente: string;
+  carnet: string;
+  plan: string;
+  codigoPrestacion: string;
+  descripcionPrestacion: string;
+  especialidad: string;
+  cantidad: number;
+  importeTotal: number;
+  medico: string;
+  cobertura: string;
+  tipoRegistro: 'Ambulatorios' | 'Internados';
+  _originalIndex?: number;
+}
+
+/** Respuesta Paginada con KPIs de Prestaciones Facturadas */
+export interface DirectorioPrestacionesResponse {
+  totalRegistros: number;
+  totalMontoFacturado: number;
+  cantidadMedicos: number;
+  cantidadPacientes: number;
+  paginaActual: number;
+  totalPaginas: number;
+  tamanioPagina: number;
+  items: DirectorioPrestacionItem[];
+}
