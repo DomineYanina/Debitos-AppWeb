@@ -42,6 +42,7 @@ import {
   DirectorioPrestacionesResponse
 } from '../../core/models/directorio.model';
 import { LISTA_MOTIVOS_DEBITO, normalizarTextoMotivo, obtenerCategoriaDeMotivo } from '../../core/constants/motivos';
+import { MotivosService, CATEGORIAS_MOTIVOS } from '../../core/services/motivos.service';
 
 // Registro global de todos los módulos y controladores de Chart.js necesarios (doughnut, line, bar, etc.)
 Chart.register(...registerables);
@@ -75,6 +76,7 @@ interface SliceDonut {
 export class DirectorioDashboardComponent implements OnInit, AfterViewInit, OnDestroy {
   private directorioService = inject(DirectorioService);
   private excelExportService = inject(ExcelExportService);
+  private motivosService = inject(MotivosService);
   public authService = inject(AuthService);
   private themeService = inject(ThemeService, { optional: true });
   private router = inject(Router);
@@ -82,6 +84,16 @@ export class DirectorioDashboardComponent implements OnInit, AfterViewInit, OnDe
   private cdr = inject(ChangeDetectorRef);
 
   exportandoExcel: boolean = false;
+
+  // Modal de alta de nuevo motivo (solo ADMIN)
+  readonly categoriasMotivos = CATEGORIAS_MOTIVOS;
+  mostrarModalNuevoMotivo: boolean = false;
+  nuevoMotivoTipo: 'DEBITO' | 'REFACTURA' = 'DEBITO';
+  nuevoMotivoCategoria: number = 1;
+  nuevoMotivoDescripcion: string = '';
+  guardandoNuevoMotivo: boolean = false;
+  errorNuevoMotivo: string = '';
+  exitoNuevoMotivo: string = '';
 
   private readonly destroy$ = new Subject<void>();
   private readonly cancelarPeticionesEnVuelo$ = new Subject<void>();
@@ -110,6 +122,10 @@ export class DirectorioDashboardComponent implements OnInit, AfterViewInit, OnDe
 
   get esTesoreria(): boolean {
     return this.authService.hasRole('TESORERIA');
+  }
+
+  get esAdmin(): boolean {
+    return this.authService.isAdmin();
   }
 
   esSolapaPermitida(solapa: string): boolean {
@@ -967,6 +983,8 @@ export class DirectorioDashboardComponent implements OnInit, AfterViewInit, OnDe
       },
       error: (err) => console.error('Error al obtener fecha mínima permitida:', err)
     });
+
+    this.motivosService.obtenerCatalogo().pipe(takeUntil(this.destroy$)).subscribe();
 
     if (this.themeService) {
       this.themeService.resolvedTheme$.pipe(takeUntil(this.destroy$)).subscribe((theme) => {
@@ -1869,7 +1887,7 @@ export class DirectorioDashboardComponent implements OnInit, AfterViewInit, OnDe
   }
 
   obtenerCategoriaDeMotivo(motivo: string): string {
-    return obtenerCategoriaDeMotivo(motivo);
+    return this.motivosService.obtenerCategoriaDeMotivoDinamico(motivo);
   }
 
   calcularCategoriasMotivosDisponibles(): void {
@@ -1879,7 +1897,9 @@ export class DirectorioDashboardComponent implements OnInit, AfterViewInit, OnDe
       countsMap.set(cat, (countsMap.get(cat) || 0) + 1);
     });
 
-    this.categoriasMotivoDisponibles = LISTA_MOTIVOS_DEBITO
+    const grupos = this.motivosService.getDebitoActual();
+    const listaBase = grupos && grupos.length > 0 ? grupos : LISTA_MOTIVOS_DEBITO;
+    this.categoriasMotivoDisponibles = listaBase
       .map(c => ({
         categoria: c.categoria,
         cantidad: countsMap.get(c.categoria) || 0
@@ -6804,6 +6824,69 @@ export class DirectorioDashboardComponent implements OnInit, AfterViewInit, OnDe
       this.exportandoExcel = false;
       this.cdr.markForCheck();
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Alta de Motivo de Débito / Refactura (solo ADMIN)
+  // ---------------------------------------------------------------------------
+
+  abrirModalNuevoMotivo(): void {
+    if (!this.esAdmin) return;
+    this.nuevoMotivoTipo = 'DEBITO';
+    this.nuevoMotivoCategoria = 1;
+    this.nuevoMotivoDescripcion = '';
+    this.errorNuevoMotivo = '';
+    this.exitoNuevoMotivo = '';
+    this.mostrarModalNuevoMotivo = true;
+    this.motivosService.obtenerCatalogo(true).pipe(takeUntil(this.destroy$)).subscribe(() => {
+      this.cdr.markForCheck();
+    });
+    this.cdr.markForCheck();
+  }
+
+  cerrarModalNuevoMotivo(): void {
+    if (this.guardandoNuevoMotivo) return;
+    this.mostrarModalNuevoMotivo = false;
+    this.errorNuevoMotivo = '';
+    this.cdr.markForCheck();
+  }
+
+  get codigoPreviewNuevoMotivo(): string {
+    return this.motivosService.predecirProximoCodigo(this.nuevoMotivoTipo, Number(this.nuevoMotivoCategoria) || 1);
+  }
+
+  guardarNuevoMotivo(): void {
+    if (!this.esAdmin || this.guardandoNuevoMotivo) return;
+    const desc = (this.nuevoMotivoDescripcion || '').trim();
+    if (!desc) {
+      this.errorNuevoMotivo = 'Ingresá la descripción del motivo.';
+      this.cdr.markForCheck();
+      return;
+    }
+
+    this.guardandoNuevoMotivo = true;
+    this.errorNuevoMotivo = '';
+    this.exitoNuevoMotivo = '';
+    this.cdr.markForCheck();
+
+    this.motivosService.crearMotivo({
+      tipo: this.nuevoMotivoTipo,
+      codigoCategoria: Number(this.nuevoMotivoCategoria),
+      descripcion: desc
+    }).pipe(takeUntil(this.destroy$)).subscribe({
+      next: (creado) => {
+        this.guardandoNuevoMotivo = false;
+        this.exitoNuevoMotivo = `Motivo creado con código ${creado.codigo}: "${creado.descripcion}".`;
+        this.nuevoMotivoDescripcion = '';
+        this.calcularCategoriasMotivosDisponibles();
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.guardandoNuevoMotivo = false;
+        this.errorNuevoMotivo = err?.error?.message || err?.error?.error || err?.message || 'No se pudo guardar el motivo.';
+        this.cdr.markForCheck();
+      }
+    });
   }
 
   async exportarExcelTrazabilidad(): Promise<void> {

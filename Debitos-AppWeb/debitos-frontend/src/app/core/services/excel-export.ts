@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import * as ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import { Prestacion } from '../models/prestacion';
-import { ComprobanteSinAsociar, PrestacionCandidata, ComprobanteCandidato } from '../models/admin.model';
+import { ComprobanteSinAsociar, PrestacionCandidata, ComprobanteCandidato, ModificacionDetalle } from '../models/admin.model';
 import {
   BalanceFinanciadorDTO,
   CadenaTrazabilidadDTO,
@@ -21,11 +21,14 @@ import {
 import {
   CoberturaAliasDTO,
   FacturaPeriodoDTO,
+  FacturaCambiosPeriodoDTO,
   PrestacionConsideracionDTO,
   FacturaAnuladaDTO,
   HistorialAjusteDTO
 } from '../models/gestion-contable.model';
 import { obtenerCategoriaDeMotivo } from '../constants/motivos';
+import type { CatalogoMotivoGrupo } from './motivos.service';
+import type { DebitoConciliadoItem } from './auditoria';
 
 export interface ContextoFiltroExportacion {
   solapaTitulo: string;
@@ -34,6 +37,21 @@ export interface ContextoFiltroExportacion {
   criterioFechaTexto?: string;
   rangoFechasTexto?: string;
   filtrosLocalesTexto?: string;
+}
+
+export interface ContextoExportacionConciliacion {
+  filtroLabel: string;
+  nombreArchivoOrigen?: string;
+  nombreCobertura?: string;
+  facturaDetectada?: string;
+  filtrosSecundarios?: string;
+}
+
+export interface ContextoReporteErroresConciliacion extends ContextoExportacionConciliacion {
+  erroresFilas?: string[];
+  avisosFilas?: string[];
+  columnasFaltantesObligatorias?: string[];
+  columnasFaltantesOpcionales?: string[];
 }
 
 
@@ -396,11 +414,18 @@ export class ExcelExportService {
     return tipo === filaTipo;
   }
 
-  private formatearFecha(fechaISO: string): string {
-    if (!fechaISO) return '';
-    const soloFecha = fechaISO.split('T')[0];
-    const partes = soloFecha.split('-');
-    return partes.length === 3 ? `${partes[2]}/${partes[1]}/${partes[0]}` : soloFecha;
+  private formatearFecha(fechaVal: any): string {
+    if (!fechaVal) return '';
+    const str = String(fechaVal).trim();
+    if (!str) return '';
+    const soloFecha = str.split('T')[0].split(' ')[0];
+    if (soloFecha.includes('-')) {
+      const partes = soloFecha.split('-');
+      if (partes.length === 3) {
+        return `${partes[2].padStart(2, '0')}/${partes[1].padStart(2, '0')}/${partes[0]}`;
+      }
+    }
+    return soloFecha;
   }
 
   async exportarComprobantesSinAsociar(data: ComprobanteSinAsociar[], filename: string) {
@@ -565,7 +590,7 @@ export class ExcelExportService {
     const worksheet = workbook.addWorksheet('Prestaciones a Importar');
 
     // 1. Título y Metadatos Superiores
-    worksheet.mergeCells('A1:Q1');
+    worksheet.mergeCells('A1:R1');
     const titleCell = worksheet.getCell('A1');
     titleCell.value = 'PRESTACIONES DE GESTIÓN CANDIDATAS A IMPORTAR A DÉBITOS (amb_liquidado)';
     titleCell.font = { name: 'Calibri', size: 13, bold: true, color: { argb: 'FFFFFFFF' } };
@@ -573,7 +598,7 @@ export class ExcelExportService {
     titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF581C87' } }; // Purple 900
     worksheet.getRow(1).height = 32;
 
-    worksheet.mergeCells('A2:Q2');
+    worksheet.mergeCells('A2:R2');
     const subCell = worksheet.getCell('A2');
     const fechaDescarga = new Date().toLocaleString('es-AR');
     subCell.value = `Año: ${anio}  |  Total prestaciones exportadas: ${data.length}  |  Fecha de reporte: ${fechaDescarga}`;
@@ -601,6 +626,7 @@ export class ExcelExportService {
       'Plan',
       'Factura Gestión',
       'Vínculo Débitos',
+      'Origen Alta',
       'Total Neto',
       'IVA',
       'Total'
@@ -678,24 +704,27 @@ export class ExcelExportService {
       row.getCell(14).value = item.facturaExisteEnDebitos ? '✓ Enlazada a Cabecera' : '⚠️ Sin Factura en Cabecera';
       row.getCell(14).alignment = { vertical: 'middle', horizontal: 'center' };
 
-      const cNeto = row.getCell(15);
+      row.getCell(15).value = item.esReimputacionOtraFactura ? '🔁 Reimputación (Otra Factura)' : 'Nueva';
+      row.getCell(15).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      const cNeto = row.getCell(16);
       cNeto.value = neto;
       cNeto.numFmt = '$ #,##0.00;($ #,##0.00);$ 0.00';
       cNeto.alignment = { vertical: 'middle', horizontal: 'right' };
 
-      const cIva = row.getCell(16);
+      const cIva = row.getCell(17);
       cIva.value = iva;
       cIva.numFmt = '$ #,##0.00;($ #,##0.00);$ 0.00';
       cIva.alignment = { vertical: 'middle', horizontal: 'right' };
 
-      const cTot = row.getCell(17);
+      const cTot = row.getCell(18);
       cTot.value = tot;
       cTot.numFmt = '$ #,##0.00;($ #,##0.00);$ 0.00';
       cTot.alignment = { vertical: 'middle', horizontal: 'right' };
 
       // Zebra striping suave
       const bgArgb = (index % 2 === 0) ? 'FFFFFFFF' : 'FFFAF5FF';
-      for (let col = 1; col <= 17; col++) {
+      for (let col = 1; col <= 18; col++) {
         const cell = row.getCell(col);
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bgArgb } };
         cell.border = {
@@ -713,31 +742,31 @@ export class ExcelExportService {
 
     // 3. Fila de Totales
     const totalRow = worksheet.getRow(currentRow);
-    worksheet.mergeCells(`A${currentRow}:N${currentRow}`);
+    worksheet.mergeCells(`A${currentRow}:O${currentRow}`);
     const lblTotal = totalRow.getCell(1);
     lblTotal.value = `TOTALES (${data.length} PRESTACIONES):`;
     lblTotal.font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: 'FF0F172A' } };
     lblTotal.alignment = { vertical: 'middle', horizontal: 'right' };
 
-    const cTotalNeto = totalRow.getCell(15);
+    const cTotalNeto = totalRow.getCell(16);
     cTotalNeto.value = sumaNeto;
     cTotalNeto.numFmt = '$ #,##0.00;($ #,##0.00);$ 0.00';
     cTotalNeto.font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: 'FF0F172A' } };
     cTotalNeto.alignment = { vertical: 'middle', horizontal: 'right' };
 
-    const cTotalIva = totalRow.getCell(16);
+    const cTotalIva = totalRow.getCell(17);
     cTotalIva.value = sumaIva;
     cTotalIva.numFmt = '$ #,##0.00;($ #,##0.00);$ 0.00';
     cTotalIva.font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: 'FF0F172A' } };
     cTotalIva.alignment = { vertical: 'middle', horizontal: 'right' };
 
-    const cTotalGeneral = totalRow.getCell(17);
+    const cTotalGeneral = totalRow.getCell(18);
     cTotalGeneral.value = sumaTotal;
     cTotalGeneral.numFmt = '$ #,##0.00;($ #,##0.00);$ 0.00';
     cTotalGeneral.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF15803D' } };
     cTotalGeneral.alignment = { vertical: 'middle', horizontal: 'right' };
 
-    for (let col = 1; col <= 17; col++) {
+    for (let col = 1; col <= 18; col++) {
       const cell = totalRow.getCell(col);
       cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
       cell.border = {
@@ -748,8 +777,8 @@ export class ExcelExportService {
     totalRow.height = 24;
 
     // 4. Auto-ajuste de Anchos de Columna
-    const minWidths = [12, 14, 12, 28, 14, 14, 30, 10, 24, 24, 14, 16, 20, 22, 16, 14, 16];
-    for (let col = 1; col <= 17; col++) {
+    const minWidths = [12, 14, 12, 28, 14, 14, 30, 10, 24, 24, 14, 16, 20, 22, 24, 16, 14, 16];
+    for (let col = 1; col <= 18; col++) {
       let maxLen = 0;
       worksheet.getColumn(col).eachCell({ includeEmpty: false }, (cell) => {
         if (Number(cell.row) >= 4 && Number(cell.row) < currentRow) {
@@ -760,7 +789,7 @@ export class ExcelExportService {
       worksheet.getColumn(col).width = Math.max(minWidths[col - 1], maxLen + 3);
     }
 
-    worksheet.autoFilter = { from: { row: 4, column: 1 }, to: { row: currentRow - 1, column: 17 } };
+    worksheet.autoFilter = { from: { row: 4, column: 1 }, to: { row: currentRow - 1, column: 18 } };
 
     const buffer = await workbook.xlsx.writeBuffer();
     this.guardarArchivo(new Blob([buffer]), filename);
@@ -1723,7 +1752,7 @@ export class ExcelExportService {
 
     const workbook = new ExcelJS.Workbook();
     const worksheet = workbook.addWorksheet('Detalle de Prestaciones');
-    const totalCols = 14;
+    const totalCols = 64;
 
     let currentRow = this.escribirEncabezadoTablero(
       worksheet,
@@ -1732,110 +1761,476 @@ export class ExcelExportService {
       `Motivo: ${kpis.motivo || 'Sin especificar'}  |  Prestaciones: ${prestaciones.length}`
     );
 
-    const filaHeader = currentRow;
-    const headers = [
-      'COMPROBANTE NC',
-      'FECHA',
-      'PACIENTE',
-      'CARNET',
-      'PLAN',
-      'MÉDICO',
-      'CÓDIGO',
-      'PRESTACIÓN MÉDICA',
-      'CLASIFICACIÓN DEL MOTIVO',
-      'MOTIVO DE DÉBITO',
-      'OPERADOR',
-      'COMENTARIOS DEL OPERADOR',
-      'IMPORTE DEBITADO ($)',
-      'DÉBITO ACEPTADO'
-    ];
-    this.estilizarCabeceraTabla(worksheet.getRow(currentRow), headers);
+    // 1. Fila de Super-Encabezados agrupadores (Azul para NC/Débito vs Verde para Prestación/Factura)
+    const superHeaderRow = worksheet.getRow(currentRow);
+    superHeaderRow.height = 24;
+
+    worksheet.mergeCells(currentRow, 1, currentRow, 21);
+    const superCell1 = superHeaderRow.getCell(1);
+    superCell1.value = 'INFORMACIÓN DE NOTA DE CRÉDITO Y DÉBITO';
+    superCell1.font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: 'FFFFFFFF' } };
+    superCell1.alignment = { vertical: 'middle', horizontal: 'center' };
+    for (let c = 1; c <= 21; c++) {
+      superHeaderRow.getCell(c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F4C81' } };
+      superHeaderRow.getCell(c).border = {
+        top: { style: 'medium', color: { argb: 'FF0A3356' } },
+        bottom: { style: 'thin', color: { argb: 'FFFFFFFF' } },
+        left: { style: 'thin', color: { argb: 'FF0A3356' } },
+        right: { style: 'thin', color: { argb: 'FF0A3356' } }
+      };
+    }
+
+    worksheet.mergeCells(currentRow, 22, currentRow, 64);
+    const superCell2 = superHeaderRow.getCell(22);
+    superCell2.value = 'INFORMACIÓN DE PRESTACIÓN Y FACTURACIÓN';
+    superCell2.font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: 'FFFFFFFF' } };
+    superCell2.alignment = { vertical: 'middle', horizontal: 'center' };
+    for (let c = 22; c <= 64; c++) {
+      superHeaderRow.getCell(c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0D5C3A' } };
+      superHeaderRow.getCell(c).border = {
+        top: { style: 'medium', color: { argb: 'FF093D27' } },
+        bottom: { style: 'thin', color: { argb: 'FFFFFFFF' } },
+        left: { style: 'thin', color: { argb: 'FF093D27' } },
+        right: { style: 'thin', color: { argb: 'FF093D27' } }
+      };
+    }
     currentRow++;
 
-    // Fila TOTAL GENERAL
+    // 2. Fila de Encabezados de Columna (64 columnas)
+    const filaHeader = currentRow;
+    const headerRow = worksheet.getRow(currentRow);
+    headerRow.height = 28;
+
+    const headers = [
+      // Bloque A: notadecredito y cabecera NC (1 a 21) - Azul
+      'Motivo de Débito',
+      'Importe Debitado ($)',
+      'Débito Aceptado (Sí/No)',
+      'Motivo de Refacturación',
+      'Importe a Refacturar ($)',
+      'Prestación Englobante',
+      'Usuario Auditor',
+      'Comentarios Refacturación',
+      'Comentarios Débito',
+      'Fecha Registro Débito',
+      'NC - Tipo',
+      'NC - Letra',
+      'NC - Pto. Venta',
+      'NC - Número',
+      'NC - Fecha Emisión',
+      'NC - Período',
+      'NC - Debe ($)',
+      'NC - Haber ($)',
+      'NC - Tipo Registro',
+      'NC - Cód. Cobertura',
+      'NC - Cobertura',
+
+      // Bloque B: amb_liquidado y cabecera Factura (22 a 64) - Verde
+      'Fecha de Prestación',
+      'Plan Cobertura',
+      'DNI / Doc. Paciente',
+      'Historia Clínica',
+      'Código de Práctica',
+      'Descripción de la Práctica',
+      'Cantidad',
+      'Coseguro ($)',
+      'Reintegro ($)',
+      'Imp. No Cubierto ($)',
+      'Período Prestación',
+      'Honorarios Especialista ($)',
+      'Honorarios Ayudantes ($)',
+      'Honorarios Anestesista ($)',
+      'Gastos Sanatoriales ($)',
+      'IVA Práctica ($)',
+      'Total Práctica ($)',
+      'Paciente',
+      'Médico / Profesional',
+      'Neto Gravado Práctica ($)',
+      'Nº Internación',
+      'Fecha Ingreso Internación',
+      'Fecha Egreso Internación',
+      'Efector',
+      'Operador Facturación',
+      'Operador Recepción',
+      'Visto Bueno (VO)',
+      'Especialidad Médica',
+      'Servicio / Sub-Especialidad',
+      'Médico / Centro Derivador',
+      'Grupo de Facturación',
+      'Centro de Costos',
+      'Tipo Internación',
+      'Carácter (Prog / Urg)',
+      'Operador Liquidación',
+      'Factura - Tipo',
+      'Factura - Letra',
+      'Factura - Pto. Venta',
+      'Factura - Número',
+      'Factura - Fecha Emisión',
+      'Factura - Período',
+      'Factura - Debe ($)',
+      'Factura - Haber ($)'
+    ];
+
+    headers.forEach((h, idx) => {
+      const col = idx + 1;
+      const cell = headerRow.getCell(col);
+      cell.value = h;
+      cell.font = { name: 'Calibri', size: 9.5, bold: true, color: { argb: 'FFFFFFFF' } };
+      const colorArgb = col <= 21 ? 'FF0F4C81' : 'FF0D5C3A';
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: colorArgb } };
+      cell.alignment = {
+        vertical: 'middle',
+        horizontal: 'center',
+        wrapText: true
+      };
+      cell.border = {
+        top: { style: 'thin', color: { argb: 'FFFFFFFF' } },
+        bottom: { style: 'medium', color: { argb: 'FF0F172A' } },
+        left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+        right: { style: 'thin', color: { argb: 'FFE2E8F0' } }
+      };
+    });
+    currentRow++;
+
+    // 3. Fila TOTAL GENERAL
     const totalRow = worksheet.getRow(currentRow);
-    totalRow.getCell(1).value = `TOTAL GENERAL (${prestaciones.length} Prestaciones)`;
+    totalRow.height = 22;
+    totalRow.getCell(1).value = `TOTAL GENERAL (${prestaciones.length} Registros)`;
     totalRow.getCell(1).alignment = { vertical: 'middle', horizontal: 'left' };
 
-    for (let c = 2; c <= 12; c++) {
+    for (let c = 2; c <= totalCols; c++) {
       totalRow.getCell(c).value = '—';
       totalRow.getCell(c).alignment = { vertical: 'middle', horizontal: 'center' };
     }
 
-    const sumaTotalDebitado = prestaciones.reduce((acc, p) => acc + (p.importeDebitado || 0), 0);
-    totalRow.getCell(13).value = Number(sumaTotalDebitado || 0);
-    totalRow.getCell(13).numFmt = '$ #,##0.00;($ #,##0.00);$ 0.00';
-    totalRow.getCell(13).alignment = { vertical: 'middle', horizontal: 'right' };
+    const sumaDebitado = prestaciones.reduce((acc, p) => acc + (p.importeDebitado || 0), 0);
+    const sumaRefactura = prestaciones.reduce((acc, p) => acc + (p.importeRefactura || 0), 0);
+    const sumaNcDebe = prestaciones.reduce((acc, p) => acc + (p.ncDebe || 0), 0);
+    const sumaNcHaber = prestaciones.reduce((acc, p) => acc + (p.ncHaber || 0), 0);
+    const sumaCantidad = prestaciones.reduce((acc, p) => acc + (p.cantidad || 0), 0);
+    const sumaCoseguro = prestaciones.reduce((acc, p) => acc + (p.coseguro || 0), 0);
+    const sumaReintegro = prestaciones.reduce((acc, p) => acc + (p.reintegro || 0), 0);
+    const sumaImpNoCubierto = prestaciones.reduce((acc, p) => acc + (p.impNoCubierto || 0), 0);
+    const sumaEspecialista = prestaciones.reduce((acc, p) => acc + (p.especialista || 0), 0);
+    const sumaAyudantes = prestaciones.reduce((acc, p) => acc + (p.ayudantes || 0), 0);
+    const sumaAnestesista = prestaciones.reduce((acc, p) => acc + (p.anestesista || 0), 0);
+    const sumaGastos = prestaciones.reduce((acc, p) => acc + (p.gastos || 0), 0);
+    const sumaIva = prestaciones.reduce((acc, p) => acc + (p.iva || 0), 0);
+    const sumaTotal = prestaciones.reduce((acc, p) => acc + (p.total || 0), 0);
+    const sumaTotalNeto = prestaciones.reduce((acc, p) => acc + (p.totalNeto || 0), 0);
+    const sumaFacturaDebe = prestaciones.reduce((acc, p) => acc + (p.facturaDebe || 0), 0);
+    const sumaFacturaHaber = prestaciones.reduce((acc, p) => acc + (p.facturaHaber || 0), 0);
 
-    totalRow.getCell(14).value = '—';
-    totalRow.getCell(14).alignment = { vertical: 'middle', horizontal: 'center' };
+    const setTotalMoneda = (col: number, val: number) => {
+      const cell = totalRow.getCell(col);
+      cell.value = Number(val || 0);
+      cell.numFmt = '$ #,##0.00;($ #,##0.00);$ 0.00';
+      cell.alignment = { vertical: 'middle', horizontal: 'right' };
+    };
+
+    setTotalMoneda(2, sumaDebitado);
+    setTotalMoneda(5, sumaRefactura);
+    setTotalMoneda(17, sumaNcDebe);
+    setTotalMoneda(18, sumaNcHaber);
+
+    const cellCant = totalRow.getCell(28);
+    cellCant.value = Number(sumaCantidad || 0);
+    cellCant.alignment = { vertical: 'middle', horizontal: 'center' };
+
+    setTotalMoneda(29, sumaCoseguro);
+    setTotalMoneda(30, sumaReintegro);
+    setTotalMoneda(31, sumaImpNoCubierto);
+    setTotalMoneda(33, sumaEspecialista);
+    setTotalMoneda(34, sumaAyudantes);
+    setTotalMoneda(35, sumaAnestesista);
+    setTotalMoneda(36, sumaGastos);
+    setTotalMoneda(37, sumaIva);
+    setTotalMoneda(38, sumaTotal);
+    setTotalMoneda(41, sumaTotalNeto);
+    setTotalMoneda(63, sumaFacturaDebe);
+    setTotalMoneda(64, sumaFacturaHaber);
 
     this.estilizarFilaTotalTablero(totalRow, totalCols);
     currentRow++;
 
-    // Filas de Datos
+    // 4. Filas de Datos
     prestaciones.forEach((p, idx) => {
       const row = worksheet.getRow(currentRow);
       row.height = 20;
 
-      // 1. Comprobante NC
-      const compStr = `${p.tipoDoc || 'NC'} ${p.letraDoc ? p.letraDoc.trim() + ' ' : ''}${String(p.ptovtaDoc || 0).padStart(4, '0')}-${String(p.numeroDoc || 0).padStart(8, '0')}`.trim();
-      row.getCell(1).value = compStr;
+      // 1. Motivo de Débito
+      row.getCell(1).value = p.motivoDebito || '';
       row.getCell(1).alignment = { vertical: 'middle', horizontal: 'left' };
 
-      // 2. Fecha (dd/MM/yyyy)
-      const fechaVal = p.fechaPrestacion || p.fechaDoc || '';
-      row.getCell(2).value = this.formatearFecha(fechaVal);
-      row.getCell(2).alignment = { vertical: 'middle', horizontal: 'center' };
+      // 2. Importe Debitado ($)
+      row.getCell(2).value = Number(p.importeDebitado || 0);
+      row.getCell(2).numFmt = '$ #,##0.00;($ #,##0.00);$ 0.00';
+      row.getCell(2).alignment = { vertical: 'middle', horizontal: 'right' };
 
-      // 3. Paciente
-      row.getCell(3).value = p.paciente || 'S/D';
-      row.getCell(3).alignment = { vertical: 'middle', horizontal: 'left' };
+      // 3. Débito Aceptado (Sí/No)
+      row.getCell(3).value = p.debitoAceptado === true ? 'SÍ (Pérdida)' : 'NO (Refacturable)';
+      row.getCell(3).alignment = { vertical: 'middle', horizontal: 'center' };
 
-      // 4. Carnet
-      row.getCell(4).value = p.carnet || 'Sin Carnet';
+      // 4. Motivo de Refacturación
+      row.getCell(4).value = p.motivoRefactura || '';
       row.getCell(4).alignment = { vertical: 'middle', horizontal: 'left' };
 
-      // 5. Plan
-      row.getCell(5).value = p.plan || 'General';
-      row.getCell(5).alignment = { vertical: 'middle', horizontal: 'left' };
+      // 5. Importe a Refacturar ($)
+      row.getCell(5).value = Number(p.importeRefactura || 0);
+      row.getCell(5).numFmt = '$ #,##0.00;($ #,##0.00);$ 0.00';
+      row.getCell(5).alignment = { vertical: 'middle', horizontal: 'right' };
 
-      // 6. Médico
-      row.getCell(6).value = p.medico || p.efector || 'Sin médico asignado';
+      // 6. Prestación Englobante
+      row.getCell(6).value = p.prestacionEnglobante || '';
       row.getCell(6).alignment = { vertical: 'middle', horizontal: 'left' };
 
-      // 7. Código
-      row.getCell(7).value = p.codigo || '';
-      row.getCell(7).alignment = { vertical: 'middle', horizontal: 'center' };
+      // 7. Usuario Auditor
+      row.getCell(7).value = p.usuarioAuditor || '';
+      row.getCell(7).alignment = { vertical: 'middle', horizontal: 'left' };
 
-      // 8. Prestación Médica
-      row.getCell(8).value = p.descripcion || '';
+      // 8. Comentarios Refacturación
+      row.getCell(8).value = p.comentariosRefactura || '';
       row.getCell(8).alignment = { vertical: 'middle', horizontal: 'left' };
 
-      // 9. Clasificación del Motivo
-      row.getCell(9).value = obtenerCategoriaDeMotivo(p.motivoDebito);
+      // 9. Comentarios Débito
+      row.getCell(9).value = p.comentariosDebito || '';
       row.getCell(9).alignment = { vertical: 'middle', horizontal: 'left' };
 
-      // 10. Motivo de Débito
-      row.getCell(10).value = p.motivoDebito || '';
-      row.getCell(10).alignment = { vertical: 'middle', horizontal: 'left' };
+      // 10. Fecha Registro Débito
+      row.getCell(10).value = this.formatearFecha(p.fechaRegistroDebito || '');
+      row.getCell(10).alignment = { vertical: 'middle', horizontal: 'center' };
 
-      // 11. Operador
-      row.getCell(11).value = p.operador || 'Sin operador asignado';
-      row.getCell(11).alignment = { vertical: 'middle', horizontal: 'left' };
+      // 11. NC - Tipo
+      row.getCell(11).value = p.ncTipo || p.tipoDoc || '';
+      row.getCell(11).alignment = { vertical: 'middle', horizontal: 'center' };
 
-      // 12. Comentarios del Operador
-      row.getCell(12).value = p.comentariosDebito || 'Sin observaciones registradas';
-      row.getCell(12).alignment = { vertical: 'middle', horizontal: 'left' };
+      // 12. NC - Letra
+      row.getCell(12).value = p.ncLetra || p.letraDoc || '';
+      row.getCell(12).alignment = { vertical: 'middle', horizontal: 'center' };
 
-      // 13. Importe Debitado ($)
-      row.getCell(13).value = Number(p.importeDebitado || 0);
-      row.getCell(13).numFmt = '$ #,##0.00;($ #,##0.00);$ 0.00';
-      row.getCell(13).alignment = { vertical: 'middle', horizontal: 'right' };
+      // 13. NC - Pto. Venta
+      const ncPtoVal = p.ncPtovta != null ? p.ncPtovta : p.ptovtaDoc;
+      row.getCell(13).value = ncPtoVal != null ? String(ncPtoVal).padStart(4, '0') : '';
+      row.getCell(13).alignment = { vertical: 'middle', horizontal: 'center' };
 
-      // 14. Débito Aceptado
-      row.getCell(14).value = p.debitoAceptado === true ? 'SÍ (Pérdida)' : 'NO (Refacturable)';
+      // 14. NC - Número
+      const ncNumVal = p.ncNumero != null ? p.ncNumero : p.numeroDoc;
+      row.getCell(14).value = ncNumVal != null ? String(ncNumVal).padStart(8, '0') : '';
       row.getCell(14).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      // 15. NC - Fecha Emisión
+      row.getCell(15).value = this.formatearFecha(p.ncFechaEmision || p.fechaDoc || '');
+      row.getCell(15).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      // 16. NC - Período
+      row.getCell(16).value = this.formatearFecha(p.ncPeriodo || '');
+      row.getCell(16).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      // 17. NC - Debe ($)
+      row.getCell(17).value = Number(p.ncDebe || 0);
+      row.getCell(17).numFmt = '$ #,##0.00;($ #,##0.00);$ 0.00';
+      row.getCell(17).alignment = { vertical: 'middle', horizontal: 'right' };
+
+      // 18. NC - Haber ($)
+      row.getCell(18).value = Number(p.ncHaber || 0);
+      row.getCell(18).numFmt = '$ #,##0.00;($ #,##0.00);$ 0.00';
+      row.getCell(18).alignment = { vertical: 'middle', horizontal: 'right' };
+
+      // 19. NC - Tipo Registro
+      row.getCell(19).value = p.ncTipoRegistro || '';
+      row.getCell(19).alignment = { vertical: 'middle', horizontal: 'left' };
+
+      // 20. NC - Cód. Cobertura
+      row.getCell(20).value = p.ncCodigoCobertura || '';
+      row.getCell(20).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      // 21. NC - Cobertura
+      row.getCell(21).value = p.ncCobertura || '';
+      row.getCell(21).alignment = { vertical: 'middle', horizontal: 'left' };
+
+      // 22. Fecha de Prestación
+      row.getCell(22).value = this.formatearFecha(p.fechaPrestacion || '');
+      row.getCell(22).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      // 23. Plan Cobertura
+      row.getCell(23).value = p.plan || '';
+      row.getCell(23).alignment = { vertical: 'middle', horizontal: 'left' };
+
+      // 24. DNI / Doc. Paciente
+      row.getCell(24).value = p.nroDoc != null ? String(p.nroDoc) : '';
+      row.getCell(24).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      // 25. Historia Clínica
+      row.getCell(25).value = p.hc || '';
+      row.getCell(25).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      // 26. Código de Práctica
+      row.getCell(26).value = p.codigo || '';
+      row.getCell(26).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      // 27. Descripción de la Práctica
+      row.getCell(27).value = p.descripcion || '';
+      row.getCell(27).alignment = { vertical: 'middle', horizontal: 'left' };
+
+      // 28. Cantidad
+      row.getCell(28).value = p.cantidad != null ? Number(p.cantidad) : 1;
+      row.getCell(28).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      // 29. Coseguro ($)
+      row.getCell(29).value = Number(p.coseguro || 0);
+      row.getCell(29).numFmt = '$ #,##0.00;($ #,##0.00);$ 0.00';
+      row.getCell(29).alignment = { vertical: 'middle', horizontal: 'right' };
+
+      // 30. Reintegro ($)
+      row.getCell(30).value = Number(p.reintegro || 0);
+      row.getCell(30).numFmt = '$ #,##0.00;($ #,##0.00);$ 0.00';
+      row.getCell(30).alignment = { vertical: 'middle', horizontal: 'right' };
+
+      // 31. Imp. No Cubierto ($)
+      row.getCell(31).value = Number(p.impNoCubierto || 0);
+      row.getCell(31).numFmt = '$ #,##0.00;($ #,##0.00);$ 0.00';
+      row.getCell(31).alignment = { vertical: 'middle', horizontal: 'right' };
+
+      // 32. Período Prestación
+      row.getCell(32).value = this.formatearFecha(p.periodoPrestacion || '');
+      row.getCell(32).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      // 33. Honorarios Especialista ($)
+      row.getCell(33).value = Number(p.especialista || 0);
+      row.getCell(33).numFmt = '$ #,##0.00;($ #,##0.00);$ 0.00';
+      row.getCell(33).alignment = { vertical: 'middle', horizontal: 'right' };
+
+      // 34. Honorarios Ayudantes ($)
+      row.getCell(34).value = Number(p.ayudantes || 0);
+      row.getCell(34).numFmt = '$ #,##0.00;($ #,##0.00);$ 0.00';
+      row.getCell(34).alignment = { vertical: 'middle', horizontal: 'right' };
+
+      // 35. Honorarios Anestesista ($)
+      row.getCell(35).value = Number(p.anestesista || 0);
+      row.getCell(35).numFmt = '$ #,##0.00;($ #,##0.00);$ 0.00';
+      row.getCell(35).alignment = { vertical: 'middle', horizontal: 'right' };
+
+      // 36. Gastos Sanatoriales ($)
+      row.getCell(36).value = Number(p.gastos || 0);
+      row.getCell(36).numFmt = '$ #,##0.00;($ #,##0.00);$ 0.00';
+      row.getCell(36).alignment = { vertical: 'middle', horizontal: 'right' };
+
+      // 37. IVA Práctica ($)
+      row.getCell(37).value = Number(p.iva || 0);
+      row.getCell(37).numFmt = '$ #,##0.00;($ #,##0.00);$ 0.00';
+      row.getCell(37).alignment = { vertical: 'middle', horizontal: 'right' };
+
+      // 38. Total Práctica ($)
+      row.getCell(38).value = Number(p.total || 0);
+      row.getCell(38).numFmt = '$ #,##0.00;($ #,##0.00);$ 0.00';
+      row.getCell(38).alignment = { vertical: 'middle', horizontal: 'right' };
+
+      // 39. Paciente
+      row.getCell(39).value = p.paciente || 'S/D';
+      row.getCell(39).alignment = { vertical: 'middle', horizontal: 'left' };
+
+      // 40. Médico / Profesional
+      row.getCell(40).value = p.medico || p.efector || 'Sin médico asignado';
+      row.getCell(40).alignment = { vertical: 'middle', horizontal: 'left' };
+
+      // 41. Neto Gravado Práctica ($)
+      row.getCell(41).value = Number(p.totalNeto || 0);
+      row.getCell(41).numFmt = '$ #,##0.00;($ #,##0.00);$ 0.00';
+      row.getCell(41).alignment = { vertical: 'middle', horizontal: 'right' };
+
+      // 42. Nº Internación
+      row.getCell(42).value = p.nroInternacion != null ? String(p.nroInternacion) : '';
+      row.getCell(42).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      // 43. Fecha Ingreso Internación
+      row.getCell(43).value = this.formatearFecha(p.fechaIngreso || '');
+      row.getCell(43).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      // 44. Fecha Egreso Internación
+      row.getCell(44).value = this.formatearFecha(p.fechaEgreso || '');
+      row.getCell(44).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      // 45. Efector
+      row.getCell(45).value = p.efector || '';
+      row.getCell(45).alignment = { vertical: 'middle', horizontal: 'left' };
+
+      // 46. Operador Facturación
+      row.getCell(46).value = p.operador || 'Sin operador asignado';
+      row.getCell(46).alignment = { vertical: 'middle', horizontal: 'left' };
+
+      // 47. Operador Recepción
+      row.getCell(47).value = p.opeRecepcion || '';
+      row.getCell(47).alignment = { vertical: 'middle', horizontal: 'left' };
+
+      // 48. Visto Bueno (VO)
+      row.getCell(48).value = p.vo || '';
+      row.getCell(48).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      // 49. Especialidad Médica
+      row.getCell(49).value = p.especialidad || '';
+      row.getCell(49).alignment = { vertical: 'middle', horizontal: 'left' };
+
+      // 50. Servicio / Sub-Especialidad
+      row.getCell(50).value = p.servEspe || '';
+      row.getCell(50).alignment = { vertical: 'middle', horizontal: 'left' };
+
+      // 51. Médico / Centro Derivador
+      row.getCell(51).value = p.derivador || '';
+      row.getCell(51).alignment = { vertical: 'middle', horizontal: 'left' };
+
+      // 52. Grupo de Facturación
+      row.getCell(52).value = p.grupo || '';
+      row.getCell(52).alignment = { vertical: 'middle', horizontal: 'left' };
+
+      // 53. Centro de Costos
+      row.getCell(53).value = p.centrocosto || '';
+      row.getCell(53).alignment = { vertical: 'middle', horizontal: 'left' };
+
+      // 54. Tipo Internación
+      row.getCell(54).value = p.tipoInternacion || '';
+      row.getCell(54).alignment = { vertical: 'middle', horizontal: 'left' };
+
+      // 55. Carácter (Prog / Urg)
+      row.getCell(55).value = p.progUrg || '';
+      row.getCell(55).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      // 56. Operador Liquidación
+      row.getCell(56).value = p.operadorLiquida || '';
+      row.getCell(56).alignment = { vertical: 'middle', horizontal: 'left' };
+
+      // 57. Factura - Tipo
+      row.getCell(57).value = p.facturaTipo || '';
+      row.getCell(57).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      // 58. Factura - Letra
+      row.getCell(58).value = p.facturaLetra || '';
+      row.getCell(58).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      // 59. Factura - Pto. Venta
+      row.getCell(59).value = p.facturaPtovta != null ? String(p.facturaPtovta).padStart(4, '0') : '';
+      row.getCell(59).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      // 60. Factura - Número
+      row.getCell(60).value = p.facturaNumero != null ? String(p.facturaNumero).padStart(8, '0') : '';
+      row.getCell(60).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      // 61. Factura - Fecha Emisión
+      row.getCell(61).value = this.formatearFecha(p.facturaFechaEmision || '');
+      row.getCell(61).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      // 62. Factura - Período
+      row.getCell(62).value = this.formatearFecha(p.facturaPeriodo || '');
+      row.getCell(62).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      // 63. Factura - Debe ($)
+      row.getCell(63).value = Number(p.facturaDebe || 0);
+      row.getCell(63).numFmt = '$ #,##0.00;($ #,##0.00);$ 0.00';
+      row.getCell(63).alignment = { vertical: 'middle', horizontal: 'right' };
+
+      // 64. Factura - Haber ($)
+      row.getCell(64).value = Number(p.facturaHaber || 0);
+      row.getCell(64).numFmt = '$ #,##0.00;($ #,##0.00);$ 0.00';
+      row.getCell(64).alignment = { vertical: 'middle', horizontal: 'right' };
 
       // Estilizar bordes y colores alternados
       const bgArgb = idx % 2 === 0 ? 'FFFFFFFF' : 'FFF8FAFC';
@@ -1854,7 +2249,20 @@ export class ExcelExportService {
       currentRow++;
     });
 
-    const minWidths = [18, 12, 26, 16, 14, 26, 12, 34, 28, 28, 24, 36, 18, 18];
+    const minWidths = [
+      // 1..10
+      26, 18, 18, 24, 18, 22, 18, 28, 28, 18,
+      // 11..21
+      12, 12, 14, 16, 16, 14, 16, 16, 18, 18, 24,
+      // 22..32
+      16, 16, 16, 16, 14, 32, 12, 16, 16, 16, 16,
+      // 33..42
+      20, 20, 20, 20, 16, 18, 26, 26, 20, 16,
+      // 43..52
+      18, 18, 22, 20, 18, 14, 20, 22, 22, 20,
+      // 53..64
+      18, 18, 16, 20, 14, 12, 14, 16, 18, 16, 16, 16
+    ];
     this.ajustarAnchosTablero(worksheet, minWidths, filaHeader, currentRow - 1);
 
     worksheet.autoFilter = {
@@ -3427,6 +3835,233 @@ export class ExcelExportService {
     this.guardarArchivo(new Blob([buffer]), filename);
   }
 
+  async exportarCambiosPeriodo(data: FacturaCambiosPeriodoDTO[], filename: string): Promise<void> {
+    if (!data || data.length === 0) return;
+
+    const workbook = new ExcelJS.Workbook();
+    const worksheet = workbook.addWorksheet('Resumen por Factura');
+
+    worksheet.mergeCells('A1:L1');
+    const titleCell = worksheet.getCell('A1');
+    titleCell.value = 'GESTIÓN CONTABLE - CAMBIOS DE PERÍODO EN FACTURAS';
+    titleCell.font = { name: 'Calibri', size: 14, bold: true, color: { argb: 'FFFFFFFF' } };
+    titleCell.alignment = { vertical: 'middle', horizontal: 'center' };
+    titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
+    worksheet.getRow(1).height = 28;
+
+    worksheet.mergeCells('A2:L2');
+    const subCell = worksheet.getCell('A2');
+    const fechaDescarga = new Date().toLocaleString('es-AR');
+    subCell.value = `Total facturas con período modificado: ${data.length}  |  Fecha de reporte: ${fechaDescarga}`;
+    subCell.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF475569' } };
+    subCell.alignment = { vertical: 'middle', horizontal: 'center' };
+    subCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+    worksheet.getRow(2).height = 20;
+
+    worksheet.getRow(3).height = 8;
+
+    const headers = [
+      'ID Cabecera',
+      'Comprobante',
+      'Fecha Emisión',
+      'Cobertura',
+      'Importe ($)',
+      'Último Cambio',
+      'Origen',
+      'Período Original',
+      'Período Anterior',
+      'Período Nuevo',
+      'Usuario',
+      'Cant. Cambios'
+    ];
+
+    const headerRow = worksheet.getRow(4);
+    headerRow.values = headers;
+    headerRow.height = 24;
+    headerRow.eachCell((cell) => {
+      cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
+      cell.alignment = { vertical: 'middle', horizontal: 'center' };
+      cell.border = {
+        top: { style: 'medium', color: { argb: 'FF334155' } },
+        bottom: { style: 'medium', color: { argb: 'FF334155' } },
+        left: { style: 'thin', color: { argb: 'FF334155' } },
+        right: { style: 'thin', color: { argb: 'FF334155' } }
+      };
+    });
+
+    const formatFechaHora = (fh: string | null | undefined) => {
+      if (!fh) return '-';
+      const d = new Date(fh);
+      return isNaN(d.getTime()) ? fh : d.toLocaleString('es-AR', {
+        day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
+      });
+    };
+
+    const formatFecha = (f: string | null | undefined) => {
+      if (!f) return 'Sin período';
+      const p = f.split('-');
+      return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : f;
+    };
+
+    const formatOrigen = (o: string | null | undefined) =>
+      o === 'SINCRONIZACION' ? 'Sincronización Gestión' : 'Corrección Manual';
+
+    let currentRow = 5;
+    let sumaImporte = 0;
+
+    data.forEach((item, index) => {
+      const row = worksheet.getRow(currentRow);
+      const importe = Number(item.importe || 0);
+      sumaImporte += importe;
+
+      row.getCell(1).value = item.idCabecera;
+      row.getCell(1).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      row.getCell(2).value = item.comprobante || '-';
+      row.getCell(2).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      row.getCell(3).value = item.fechaEmision ? formatFecha(item.fechaEmision) : '-';
+      row.getCell(3).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      row.getCell(4).value = item.cobertura ? `${item.cobertura}${item.codigoCobertura ? ' (' + item.codigoCobertura + ')' : ''}` : '-';
+      row.getCell(4).alignment = { vertical: 'middle', horizontal: 'left' };
+
+      const cImp = row.getCell(5);
+      cImp.value = importe;
+      cImp.numFmt = '$ #,##0.00;($ #,##0.00);"-"';
+      cImp.alignment = { vertical: 'middle', horizontal: 'right' };
+
+      row.getCell(6).value = formatFechaHora(item.ultimaFechaCambio);
+      row.getCell(6).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      row.getCell(7).value = formatOrigen(item.ultimoOrigen);
+      row.getCell(7).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      row.getCell(8).value = formatFecha(item.periodoOriginal);
+      row.getCell(8).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      row.getCell(9).value = formatFecha(item.periodoAnterior);
+      row.getCell(9).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      row.getCell(10).value = formatFecha(item.periodoNuevo);
+      row.getCell(10).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      row.getCell(11).value = item.ultimoUsuario || '-';
+      row.getCell(11).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      row.getCell(12).value = item.totalCambios ?? (item.cambios ? item.cambios.length : 1);
+      row.getCell(12).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      const bgArgb = (index % 2 === 0) ? 'FFFFFFFF' : 'FFF8FAFC';
+      for (let col = 1; col <= 12; col++) {
+        const cell = row.getCell(col);
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bgArgb } };
+        cell.border = {
+          top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+          bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+          left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+          right: { style: 'thin', color: { argb: 'FFE2E8F0' } }
+        };
+        cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF1E293B' } };
+      }
+      row.height = 20;
+      currentRow++;
+    });
+
+    const totalRow = worksheet.getRow(currentRow);
+    worksheet.mergeCells(`A${currentRow}:D${currentRow}`);
+    const lblTotal = totalRow.getCell(1);
+    lblTotal.value = `TOTAL (${data.length} FACTURAS):`;
+    lblTotal.font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: 'FF0F172A' } };
+    lblTotal.alignment = { vertical: 'middle', horizontal: 'right' };
+
+    const cTotal = totalRow.getCell(5);
+    cTotal.value = sumaImporte;
+    cTotal.numFmt = '$ #,##0.00;($ #,##0.00);"-"';
+    cTotal.font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: 'FF0F172A' } };
+    cTotal.alignment = { vertical: 'middle', horizontal: 'right' };
+
+    for (let col = 1; col <= 12; col++) {
+      const cell = totalRow.getCell(col);
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+      cell.border = {
+        top: { style: 'medium', color: { argb: 'FF94A3B8' } },
+        bottom: { style: 'double', color: { argb: 'FF94A3B8' } }
+      };
+    }
+    totalRow.height = 24;
+
+    const minWidths = [13, 22, 14, 30, 18, 20, 22, 16, 16, 16, 18, 14];
+    for (let col = 1; col <= 12; col++) {
+      let maxLen = 0;
+      worksheet.getColumn(col).eachCell({ includeEmpty: false }, (cell) => {
+        if (Number(cell.row) >= 4 && Number(cell.row) < currentRow) {
+          const val = cell.value ? cell.value.toString() : '';
+          if (val.length > maxLen) maxLen = val.length;
+        }
+      });
+      worksheet.getColumn(col).width = Math.max(minWidths[col - 1], maxLen + 3);
+    }
+    worksheet.autoFilter = { from: { row: 4, column: 1 }, to: { row: currentRow - 1, column: 12 } };
+
+    // Hoja 2: Detalle cronológico completo de cambios
+    const detalleRows: { comprobante: string; cobertura: string; fechaCambio: string; origen: string; anterior: string; nuevo: string; usuario: string }[] = [];
+    data.forEach((item) => {
+      const cambios = item.cambios && item.cambios.length > 0 ? item.cambios : [];
+      cambios.forEach((c) => {
+        detalleRows.push({
+          comprobante: item.comprobante || '-',
+          cobertura: item.cobertura || '-',
+          fechaCambio: formatFechaHora(c.fechaCambio),
+          origen: formatOrigen(c.origen),
+          anterior: formatFecha(c.periodoAnterior),
+          nuevo: formatFecha(c.periodoNuevo),
+          usuario: c.usuario || '-'
+        });
+      });
+    });
+
+    if (detalleRows.length > 0) {
+      const wsDet = workbook.addWorksheet('Detalle de Cambios');
+      wsDet.mergeCells('A1:G1');
+      const detTitle = wsDet.getCell('A1');
+      detTitle.value = 'DETALLE CRONOLÓGICO DE CAMBIOS DE PERÍODO POR FACTURA';
+      detTitle.font = { name: 'Calibri', size: 13, bold: true, color: { argb: 'FFFFFFFF' } };
+      detTitle.alignment = { vertical: 'middle', horizontal: 'center' };
+      detTitle.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
+      wsDet.getRow(1).height = 26;
+
+      const detHeaders = ['Factura', 'Cobertura', 'Fecha y Hora', 'Origen', 'Período Anterior', 'Período Nuevo', 'Usuario'];
+      const detHeaderRow = wsDet.getRow(3);
+      detHeaderRow.values = detHeaders;
+      detHeaderRow.height = 22;
+      detHeaderRow.eachCell((cell) => {
+        cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
+        cell.alignment = { vertical: 'middle', horizontal: 'center' };
+      });
+
+      detalleRows.forEach((d, i) => {
+        const r = wsDet.getRow(4 + i);
+        r.values = [d.comprobante, d.cobertura, d.fechaCambio, d.origen, d.anterior, d.nuevo, d.usuario];
+        r.eachCell((cell, colNumber) => {
+          cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF1E293B' } };
+          cell.alignment = { vertical: 'middle', horizontal: colNumber === 2 ? 'left' : 'center' };
+        });
+      });
+
+      const detWidths = [22, 30, 20, 22, 18, 18, 18];
+      for (let col = 1; col <= 7; col++) {
+        wsDet.getColumn(col).width = detWidths[col - 1];
+      }
+      wsDet.autoFilter = { from: { row: 3, column: 1 }, to: { row: 3 + detalleRows.length, column: 7 } };
+    }
+
+    const buffer = await workbook.xlsx.writeBuffer();
+    this.guardarArchivo(new Blob([buffer]), filename);
+  }
+
   async exportarGestionPrestaciones(data: PrestacionConsideracionDTO[], filtro: string, filename: string): Promise<void> {
     if (!data || data.length === 0) return;
 
@@ -3782,6 +4417,640 @@ export class ExcelExportService {
       worksheet.getColumn(col).width = Math.max(minWidths[col - 1], maxLen + 3);
     }
     worksheet.autoFilter = { from: { row: 4, column: 1 }, to: { row: currentRow - 1, column: 7 } };
+
+    const buffer = await workbook.xlsx.writeBuffer();
+    this.guardarArchivo(new Blob([buffer]), filename);
+  }
+
+  async exportarDetalleModificaciones(detalles: ModificacionDetalle[], titulo: string, filename: string): Promise<void> {
+    if (!detalles || detalles.length === 0) return;
+
+    const workbook = new ExcelJS.Workbook();
+    const worksheet = workbook.addWorksheet('Modificaciones');
+
+    worksheet.mergeCells('A1:I1');
+    const titleCell = worksheet.getCell('A1');
+    titleCell.value = titulo || 'Historial de Modificaciones de Prestaciones desde Gestión';
+    titleCell.font = { name: 'Calibri', size: 13, bold: true, color: { argb: 'FF0F172A' } };
+    titleCell.alignment = { vertical: 'middle', horizontal: 'left' };
+    worksheet.getRow(1).height = 26;
+
+    const headers = [
+      'Estado',
+      'Comprobante',
+      'ID Registro',
+      'Fecha Prest.',
+      'Paciente',
+      'Campo Modificado',
+      'Valor Previo',
+      'Valor Nuevo',
+      'ID Prestación'
+    ];
+    const headerRow = worksheet.getRow(3);
+    headerRow.values = headers;
+    headerRow.height = 24;
+    headerRow.eachCell((cell) => {
+      cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
+      cell.alignment = { vertical: 'middle', horizontal: 'center' };
+    });
+
+    let rowIdx = 4;
+    detalles.forEach((d, idx) => {
+      const row = worksheet.getRow(rowIdx);
+      const esBloqueada = d.estado === 'BLOQUEADA_NC_ND';
+      const estadoLabel = esBloqueada
+        ? 'BLOQUEADA (NC/ND)'
+        : d.estado === 'APLICADA_CON_NC_ND'
+          ? 'APLICADA (CON NC/ND)'
+          : d.estado === 'ACTUALIZABLE_CON_NC_ND'
+            ? 'ACTUALIZABLE (CON NC/ND)'
+            : (d.estado || 'APLICADA');
+      row.values = [
+        estadoLabel,
+        d.comprobante || '-',
+        d.idregistro ?? '-',
+        d.fechaPrestacion ? this.formatearFecha(d.fechaPrestacion) : '-',
+        d.paciente || '-',
+        d.tipoModificacion || '-',
+        d.valorPrevio ?? '-',
+        d.valorNuevo ?? '-',
+        d.idPrestacion ?? '-'
+      ];
+      const bg = esBloqueada ? 'FFFEF3C7' : (idx % 2 === 0 ? 'FFFFFFFF' : 'FFF8FAFC');
+      for (let col = 1; col <= 9; col++) {
+        const c = row.getCell(col);
+        c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bg } };
+        c.font = { name: 'Calibri', size: 10, color: { argb: esBloqueada ? 'FF92400E' : 'FF1E293B' } };
+        c.border = {
+          top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+          bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+          left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+          right: { style: 'thin', color: { argb: 'FFE2E8F0' } }
+        };
+      }
+      row.height = 20;
+      rowIdx++;
+    });
+
+    const widths = [20, 22, 14, 14, 30, 18, 28, 28, 14];
+    widths.forEach((w, i) => {
+      worksheet.getColumn(i + 1).width = w;
+    });
+    worksheet.autoFilter = { from: { row: 3, column: 1 }, to: { row: rowIdx - 1, column: 9 } };
+
+    const buffer = await workbook.xlsx.writeBuffer();
+    this.guardarArchivo(new Blob([buffer]), filename);
+  }
+
+  async exportarTablaCodigosMotivos(
+    debitoGrupos: CatalogoMotivoGrupo[],
+    refacturaGrupos: CatalogoMotivoGrupo[],
+    filename: string = 'Tabla_Codigos_Motivos.xlsx'
+  ): Promise<void> {
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = 'Sistema de Débitos';
+    workbook.created = new Date();
+
+    const construirHoja = (nombreHoja: string, titulo: string, grupos: CatalogoMotivoGrupo[]) => {
+      const sheet = workbook.addWorksheet(nombreHoja);
+
+      sheet.mergeCells('A1:C1');
+      const titleCell = sheet.getCell('A1');
+      titleCell.value = titulo;
+      titleCell.font = { name: 'Calibri', size: 13, bold: true, color: { argb: 'FFFFFFFF' } };
+      titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F172A' } };
+      titleCell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+      sheet.getRow(1).height = 28;
+
+      const headerRow = sheet.getRow(2);
+      headerRow.values = ['Código', 'Categoría', 'Motivo'];
+      headerRow.height = 22;
+      headerRow.eachCell((cell) => {
+        cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
+        cell.alignment = { vertical: 'middle', horizontal: 'center' };
+      });
+
+      let rowIdx = 3;
+      (grupos || []).forEach((grupo, gIdx) => {
+        const items = grupo.items && grupo.items.length > 0
+          ? grupo.items
+          : (grupo.motivos || []).map((desc, i) => ({
+              codigo: `${grupo.codigoCategoria ?? (gIdx + 1)}.${i + 1}`,
+              nombreCategoria: grupo.categoria,
+              descripcion: desc
+            }));
+
+        items.forEach((it) => {
+          const row = sheet.getRow(rowIdx);
+          const codCell = row.getCell(1);
+          codCell.value = String(it.codigo);
+          codCell.numFmt = '@';
+          codCell.alignment = { vertical: 'middle', horizontal: 'center' };
+          codCell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+
+          const catCell = row.getCell(2);
+          catCell.value = it.nombreCategoria || grupo.categoria;
+          catCell.alignment = { vertical: 'middle', horizontal: 'left' };
+
+          const descCell = row.getCell(3);
+          descCell.value = it.descripcion;
+          descCell.alignment = { vertical: 'middle', horizontal: 'left' };
+
+          const bg = rowIdx % 2 === 1 ? 'FFFFFFFF' : 'FFF8FAFC';
+          for (let c = 1; c <= 3; c++) {
+            const cell = row.getCell(c);
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bg } };
+            cell.border = {
+              top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+              bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+              left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+              right: { style: 'thin', color: { argb: 'FFE2E8F0' } }
+            };
+          }
+          row.height = 20;
+          rowIdx++;
+        });
+      });
+
+      sheet.getColumn(1).width = 14;
+      sheet.getColumn(2).width = 46;
+      sheet.getColumn(3).width = 68;
+      if (rowIdx > 3) {
+        sheet.autoFilter = { from: { row: 2, column: 1 }, to: { row: rowIdx - 1, column: 3 } };
+      }
+    };
+
+    construirHoja('Motivos de Débito', 'Tabla de Códigos — Motivos de Débito', debitoGrupos);
+    construirHoja('Motivos de Refactura', 'Tabla de Códigos — Motivos de Refactura', refacturaGrupos);
+
+    const buffer = await workbook.xlsx.writeBuffer();
+    this.guardarArchivo(new Blob([buffer]), filename);
+  }
+
+  /**
+   * Exporta a Excel los débitos de la conciliación incluidos en el filtro activo
+   * (sin paginación ni límite de filas).
+   */
+  async exportarConciliacionDebitos(
+    items: DebitoConciliadoItem[],
+    contexto: ContextoExportacionConciliacion,
+    filename: string
+  ): Promise<void> {
+    if (!items || items.length === 0) return;
+
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = 'Sistema de Débitos';
+    workbook.created = new Date();
+    const worksheet = workbook.addWorksheet('Conciliación Débitos');
+
+    const totalColumnas = 15;
+    const totalDebitado = items.reduce((acc, it) => acc + (Number(it.debitado) || 0), 0);
+    const totalFacturado = items.reduce((acc, it) => acc + (Number(it.facturado) || 0), 0);
+    const totalRefactura = items.reduce((acc, it) => acc + (it.importeRefactura != null ? Number(it.importeRefactura) || 0 : 0), 0);
+    const tieneAlgunRefactura = items.some(it => it.importeRefactura != null);
+
+    worksheet.mergeCells('A1:O1');
+    const titleCell = worksheet.getCell('A1');
+    titleCell.value = `CONCILIACIÓN DE DÉBITOS — ${(contexto.filtroLabel || 'DETALLE').toUpperCase()}`;
+    titleCell.font = { name: 'Calibri', size: 13, bold: true, color: { argb: 'FFFFFFFF' } };
+    titleCell.alignment = { vertical: 'middle', horizontal: 'center' };
+    titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F172A' } };
+    worksheet.getRow(1).height = 28;
+
+    worksheet.mergeCells('A2:O2');
+    const subCell = worksheet.getCell('A2');
+    const fechaDescarga = new Date().toLocaleString('es-AR');
+    const totalDebitadoFmt = totalDebitado.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const partesSubtitulo = [
+      `Archivo: ${contexto.nombreArchivoOrigen || '-'}`,
+      `Cobertura: ${contexto.nombreCobertura || 'No especificada'}`,
+      `Factura: ${contexto.facturaDetectada || '-'}`,
+      `Débitos exportados: ${items.length}`,
+      `Total Debitado: $${totalDebitadoFmt}`
+    ];
+    if (contexto.filtrosSecundarios) {
+      partesSubtitulo.push(`Filtros: ${contexto.filtrosSecundarios}`);
+    }
+    partesSubtitulo.push(`Fecha de reporte: ${fechaDescarga}`);
+    subCell.value = partesSubtitulo.join('  |  ');
+    subCell.font = { name: 'Calibri', size: 9.5, italic: true, color: { argb: 'FF334155' } };
+    subCell.alignment = { vertical: 'middle', horizontal: 'center' };
+    subCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+    worksheet.getRow(2).height = 20;
+
+    worksheet.getRow(3).height = 8;
+
+    const headers = [
+      'Estado',
+      'Socio / Carnet',
+      'Paciente',
+      'Fecha',
+      'Código',
+      'Práctica / Descripción',
+      'Médico',
+      'Facturado',
+      'Debitado',
+      'Motivo Homologado',
+      'Motivo Original (Archivo)',
+      'Motivo Refactura',
+      'Imp. Refactura',
+      'Comentario Refactura',
+      'Resolución / Detalle'
+    ];
+
+    const headerRow = worksheet.getRow(4);
+    headerRow.values = headers;
+    headerRow.height = 24;
+    for (let col = 1; col <= totalColumnas; col++) {
+      const cell = headerRow.getCell(col);
+      cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
+      cell.alignment = { vertical: 'middle', horizontal: 'center' };
+      cell.border = {
+        top: { style: 'medium', color: { argb: 'FF334155' } },
+        bottom: { style: 'medium', color: { argb: 'FF334155' } },
+        left: { style: 'thin', color: { argb: 'FF334155' } },
+        right: { style: 'thin', color: { argb: 'FF334155' } }
+      };
+    }
+
+    let currentRow = 5;
+    items.forEach((it, index) => {
+      const row = worksheet.getRow(currentRow);
+      const motivoHom = (it.motivoHomologado || '').trim();
+      const motivoRef = (it.motivoRefacturaHomologado || '').trim();
+
+      row.getCell(1).value = this.obtenerEstadoConciliacionLabel(it.estado);
+      row.getCell(1).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      const socioCell = row.getCell(2);
+      socioCell.value = it.socio || '';
+      socioCell.numFmt = '@';
+      socioCell.alignment = { vertical: 'middle', horizontal: 'center' };
+
+      row.getCell(3).value = it.paciente || 'Sin nombre';
+      row.getCell(3).alignment = { vertical: 'middle', horizontal: 'left' };
+
+      row.getCell(4).value = it.fecha ? this.formatearFecha(it.fecha) : '';
+      row.getCell(4).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      const codCell = row.getCell(5);
+      codCell.value = it.codigo || '';
+      codCell.numFmt = '@';
+      codCell.alignment = { vertical: 'middle', horizontal: 'center' };
+
+      row.getCell(6).value = it.descripcion || it.descripcionArchivo || '';
+      row.getCell(6).alignment = { vertical: 'middle', horizontal: 'left' };
+
+      row.getCell(7).value = it.medico || '';
+      row.getCell(7).alignment = { vertical: 'middle', horizontal: 'left' };
+
+      const factCell = row.getCell(8);
+      factCell.value = it.facturado != null ? Number(it.facturado) : 0;
+      factCell.numFmt = '#,##0.00';
+      factCell.alignment = { vertical: 'middle', horizontal: 'right' };
+
+      const debCell = row.getCell(9);
+      debCell.value = it.debitado != null ? Number(it.debitado) : 0;
+      debCell.numFmt = '#,##0.00';
+      debCell.alignment = { vertical: 'middle', horizontal: 'right' };
+
+      row.getCell(10).value = motivoHom || (it.motivoCodigoInvalido ? 'Código inválido' : 'Sin motivo');
+      row.getCell(10).alignment = { vertical: 'middle', horizontal: 'left' };
+
+      row.getCell(11).value = it.motivoOriginal || '';
+      row.getCell(11).alignment = { vertical: 'middle', horizontal: 'left' };
+
+      row.getCell(12).value = motivoRef || (it.motivoRefacturaCodigoInvalido ? 'Código refactura inválido' : '');
+      row.getCell(12).alignment = { vertical: 'middle', horizontal: 'left' };
+
+      const refImpCell = row.getCell(13);
+      refImpCell.value = it.importeRefactura != null ? Number(it.importeRefactura) : null;
+      refImpCell.numFmt = '#,##0.00';
+      refImpCell.alignment = { vertical: 'middle', horizontal: 'right' };
+
+      row.getCell(14).value = it.comentarioRefactura || '';
+      row.getCell(14).alignment = { vertical: 'middle', horizontal: 'left' };
+
+      row.getCell(15).value = this.obtenerResolucionConciliacionTexto(it);
+      row.getCell(15).alignment = { vertical: 'middle', horizontal: 'left' };
+
+      const bgArgb = index % 2 === 0 ? 'FFFFFFFF' : 'FFF8FAFC';
+      for (let col = 1; col <= totalColumnas; col++) {
+        const cell = row.getCell(col);
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bgArgb } };
+        cell.border = {
+          top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+          bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+          left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+          right: { style: 'thin', color: { argb: 'FFE2E8F0' } }
+        };
+        cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF1E293B' } };
+      }
+      row.height = 20;
+      currentRow++;
+    });
+
+    const lastDataRow = currentRow - 1;
+    const totalRow = worksheet.getRow(currentRow);
+    totalRow.getCell(1).value = 'TOTALES';
+    totalRow.getCell(1).alignment = { vertical: 'middle', horizontal: 'center' };
+    totalRow.getCell(3).value = `${items.length} débito(s)`;
+    totalRow.getCell(3).alignment = { vertical: 'middle', horizontal: 'left' };
+    totalRow.getCell(8).value = totalFacturado;
+    totalRow.getCell(8).numFmt = '#,##0.00';
+    totalRow.getCell(8).alignment = { vertical: 'middle', horizontal: 'right' };
+    totalRow.getCell(9).value = totalDebitado;
+    totalRow.getCell(9).numFmt = '#,##0.00';
+    totalRow.getCell(9).alignment = { vertical: 'middle', horizontal: 'right' };
+    if (tieneAlgunRefactura) {
+      totalRow.getCell(13).value = totalRefactura;
+      totalRow.getCell(13).numFmt = '#,##0.00';
+      totalRow.getCell(13).alignment = { vertical: 'middle', horizontal: 'right' };
+    }
+    for (let col = 1; col <= totalColumnas; col++) {
+      const cell = totalRow.getCell(col);
+      cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+      cell.border = {
+        top: { style: 'medium', color: { argb: 'FF94A3B8' } },
+        bottom: { style: 'medium', color: { argb: 'FF94A3B8' } },
+        left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        right: { style: 'thin', color: { argb: 'FFCBD5E1' } }
+      };
+    }
+    totalRow.height = 22;
+
+    const minWidths = [15, 16, 28, 13, 14, 34, 24, 15, 15, 28, 28, 26, 15, 26, 30];
+    for (let col = 1; col <= totalColumnas; col++) {
+      let maxLen = 0;
+      worksheet.getColumn(col).eachCell({ includeEmpty: false }, (cell) => {
+        if (Number(cell.row) >= 4 && Number(cell.row) <= currentRow) {
+          const val = cell.value != null ? cell.value.toString() : '';
+          if (val.length > maxLen) maxLen = val.length;
+        }
+      });
+      worksheet.getColumn(col).width = Math.min(55, Math.max(minWidths[col - 1], maxLen + 3));
+    }
+
+    worksheet.autoFilter = { from: { row: 4, column: 1 }, to: { row: lastDataRow, column: totalColumnas } };
+
+    const buffer = await workbook.xlsx.writeBuffer();
+    this.guardarArchivo(new Blob([buffer]), filename);
+  }
+
+  private obtenerEstadoConciliacionLabel(estado: DebitoConciliadoItem['estado']): string {
+    switch (estado) {
+      case 'MATCH_EXACTO': return 'Match Exacto';
+      case 'MATCH_PRORRATEO': return 'Prorrateado';
+      case 'AMBIGUO': return 'Múltiples';
+      case 'NO_ENCONTRADO': return 'Pendiente';
+      default: return estado || '';
+    }
+  }
+
+  private obtenerResolucionConciliacionTexto(it: DebitoConciliadoItem): string {
+    const partes: string[] = [];
+    if (it.estado === 'MATCH_EXACTO') {
+      partes.push(it.bloqueadaYaTrabajada
+        ? (it.motivoBloqueoPrestacion || 'Protegida (ya trabajada)')
+        : 'Lista para grilla');
+    } else if (it.estado === 'MATCH_PRORRATEO') {
+      partes.push(`Prorrateado (${it.prorrateoItems?.length || 1} líneas)`);
+    } else if (it.candidataRecomendada) {
+      const cod = it.candidataRecomendada.codigo || '';
+      const fecha = it.candidataRecomendada.fecha ? ` (${it.candidataRecomendada.fecha})` : '';
+      partes.push(`Sugerencia en factura: ${cod}${fecha}`);
+    } else if (it.comprobanteSugerido) {
+      partes.push(`De ${it.comprobanteSugerido}`);
+    } else if (it.candidatasMismaFactura && it.candidatasMismaFactura.length > 0) {
+      partes.push(`Sugerencias en factura (${it.candidatasMismaFactura.length})`);
+    } else {
+      partes.push('Pendiente de vincular');
+    }
+
+    if (it.motivoNoMatch) {
+      partes.push(it.motivoNoMatch);
+    }
+    if (it.comentarios) {
+      partes.push(it.comentarios);
+    }
+    return partes.join(' | ');
+  }
+
+  /**
+   * Genera el reporte Excel (.xlsx) de errores de conciliación en el cliente a partir de los items
+   * de la vista previa (NO_ENCONTRADO, AMBIGUO o con motivo inválido) más filas rechazadas al leer el archivo.
+   */
+  async exportarReporteErroresConciliacion(
+    items: DebitoConciliadoItem[],
+    contexto: ContextoReporteErroresConciliacion,
+    filename: string
+  ): Promise<void> {
+    const itemsConProblema = (items || []).filter(it =>
+      it.estado === 'NO_ENCONTRADO' ||
+      it.estado === 'AMBIGUO' ||
+      !!it.motivoCodigoInvalido ||
+      !!it.motivoRefacturaCodigoInvalido
+    );
+    const erroresFilas = contexto?.erroresFilas || [];
+    const avisosFilas = contexto?.avisosFilas || [];
+    if (itemsConProblema.length === 0 && erroresFilas.length === 0) return;
+
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = 'Sistema de Débitos';
+    workbook.created = new Date();
+
+    const ws = workbook.addWorksheet('Reporte de Errores');
+    const totalColumnas = 16;
+
+    ws.mergeCells('A1:P1');
+    const titleCell = ws.getCell('A1');
+    titleCell.value = 'REPORTE DE ERRORES Y FILAS PENDIENTES DE CONCILIACIÓN';
+    titleCell.font = { name: 'Calibri', size: 13, bold: true, color: { argb: 'FFFFFFFF' } };
+    titleCell.alignment = { vertical: 'middle', horizontal: 'center' };
+    titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF991B1B' } };
+    ws.getRow(1).height = 28;
+
+    ws.mergeCells('A2:P2');
+    const subCell = ws.getCell('A2');
+    subCell.value = [
+      `Archivo: ${contexto.nombreArchivoOrigen || '-'}`,
+      `Cobertura: ${contexto.nombreCobertura || 'No especificada'}`,
+      `Factura: ${contexto.facturaDetectada || '-'}`,
+      `Filas con incidencia: ${itemsConProblema.length}`,
+      `Filas rechazadas en lectura: ${erroresFilas.length}`,
+      `Fecha: ${new Date().toLocaleString('es-AR')}`
+    ].join('  |  ');
+    subCell.font = { name: 'Calibri', size: 9.5, italic: true, color: { argb: 'FF334155' } };
+    subCell.alignment = { vertical: 'middle', horizontal: 'center' };
+    subCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF2F2' } };
+    ws.getRow(2).height = 20;
+
+    ws.getRow(3).height = 8;
+
+    const headers = [
+      'Fila Archivo',
+      'Motivo del Problema',
+      'Estado',
+      'Carnet',
+      'Paciente',
+      'Plan',
+      'Fecha',
+      'Código',
+      'Descripción',
+      'Cant.',
+      'MOTIVO DEBITO',
+      'COMENTARIO DEBITO',
+      'Imp. Debitado',
+      'Imp. Refactura',
+      'MOTIVO REFACTURA',
+      'Comentarios Refactura'
+    ];
+    const headerRow = ws.getRow(4);
+    headerRow.values = headers;
+    headerRow.height = 24;
+    for (let col = 1; col <= totalColumnas; col++) {
+      const cell = headerRow.getCell(col);
+      cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
+      cell.alignment = { vertical: 'middle', horizontal: 'center' };
+      cell.border = {
+        top: { style: 'medium', color: { argb: 'FF334155' } },
+        bottom: { style: 'medium', color: { argb: 'FF334155' } },
+        left: { style: 'thin', color: { argb: 'FF334155' } },
+        right: { style: 'thin', color: { argb: 'FF334155' } }
+      };
+    }
+
+    let currentRow = 5;
+    itemsConProblema.forEach((it, index) => {
+      const row = ws.getRow(currentRow);
+      const problemas: string[] = [];
+      if (it.estado === 'NO_ENCONTRADO') {
+        problemas.push(it.motivoNoMatch ? `Sin emparejar: ${it.motivoNoMatch}` : 'Sin emparejar');
+      } else if (it.estado === 'AMBIGUO') {
+        problemas.push(it.motivoNoMatch ? `Ambiguo: ${it.motivoNoMatch}` : 'Ambiguo (múltiples candidatas)');
+      }
+      if (it.motivoCodigoInvalido) {
+        problemas.push(it.motivoErrorDetalle || `Código de motivo de débito inválido: '${it.motivoOriginal || ''}'`);
+      }
+      if (it.motivoRefacturaCodigoInvalido) {
+        problemas.push(it.motivoRefacturaErrorDetalle || `Código de motivo de refactura inválido: '${it.motivoRefacturaOriginal || ''}'`);
+      }
+
+      row.getCell(1).value = it.filaOrigen != null ? it.filaOrigen : '';
+      row.getCell(1).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      row.getCell(2).value = problemas.join(' | ');
+      row.getCell(2).alignment = { vertical: 'middle', horizontal: 'left' };
+
+      row.getCell(3).value = this.obtenerEstadoConciliacionLabel(it.estado);
+      row.getCell(3).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      const cCarnet = row.getCell(4);
+      cCarnet.value = it.socio || '';
+      cCarnet.numFmt = '@';
+      cCarnet.alignment = { vertical: 'middle', horizontal: 'center' };
+
+      row.getCell(5).value = it.paciente || '';
+      row.getCell(5).alignment = { vertical: 'middle', horizontal: 'left' };
+
+      row.getCell(6).value = it.plan || '';
+      row.getCell(6).alignment = { vertical: 'middle', horizontal: 'left' };
+
+      row.getCell(7).value = it.fecha ? this.formatearFecha(it.fecha) : '';
+      row.getCell(7).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      const cCodigo = row.getCell(8);
+      cCodigo.value = it.codigo || '';
+      cCodigo.numFmt = '@';
+      cCodigo.alignment = { vertical: 'middle', horizontal: 'center' };
+
+      row.getCell(9).value = it.descripcionArchivo || it.descripcion || '';
+      row.getCell(9).alignment = { vertical: 'middle', horizontal: 'left' };
+
+      row.getCell(10).value = it.cantidad != null ? Number(it.cantidad) : '';
+      row.getCell(10).alignment = { vertical: 'middle', horizontal: 'center' };
+
+      const cMotDeb = row.getCell(11);
+      cMotDeb.value = it.motivoOriginal || '';
+      cMotDeb.numFmt = '@';
+      cMotDeb.alignment = { vertical: 'middle', horizontal: 'left' };
+
+      row.getCell(12).value = it.comentarios || '';
+      row.getCell(12).alignment = { vertical: 'middle', horizontal: 'left' };
+
+      const cImpDeb = row.getCell(13);
+      cImpDeb.value = it.debitado != null ? Number(it.debitado) : 0;
+      cImpDeb.numFmt = '#,##0.00';
+      cImpDeb.alignment = { vertical: 'middle', horizontal: 'right' };
+
+      const cImpRef = row.getCell(14);
+      cImpRef.value = it.importeRefactura != null ? Number(it.importeRefactura) : null;
+      cImpRef.numFmt = '#,##0.00';
+      cImpRef.alignment = { vertical: 'middle', horizontal: 'right' };
+
+      const cMotRef = row.getCell(15);
+      cMotRef.value = it.motivoRefacturaOriginal || '';
+      cMotRef.numFmt = '@';
+      cMotRef.alignment = { vertical: 'middle', horizontal: 'left' };
+
+      row.getCell(16).value = it.comentarioRefactura || '';
+      row.getCell(16).alignment = { vertical: 'middle', horizontal: 'left' };
+
+      const bgArgb = index % 2 === 0 ? 'FFFFFFFF' : 'FFFEF2F2';
+      for (let col = 1; col <= totalColumnas; col++) {
+        const cell = row.getCell(col);
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bgArgb } };
+        cell.border = {
+          top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+          bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+          left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+          right: { style: 'thin', color: { argb: 'FFE2E8F0' } }
+        };
+        cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF1E293B' } };
+      }
+      row.height = 20;
+      currentRow++;
+    });
+
+    if (itemsConProblema.length > 0) {
+      ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: currentRow - 1, column: totalColumnas } };
+    }
+
+    const minWidths = [12, 42, 15, 16, 26, 14, 13, 14, 30, 9, 20, 24, 15, 15, 20, 24];
+    for (let col = 1; col <= totalColumnas; col++) {
+      let maxLen = 0;
+      ws.getColumn(col).eachCell({ includeEmpty: false }, (cell) => {
+        if (Number(cell.row) >= 4) {
+          const val = cell.value != null ? cell.value.toString() : '';
+          if (val.length > maxLen) maxLen = val.length;
+        }
+      });
+      ws.getColumn(col).width = Math.min(55, Math.max(minWidths[col - 1], maxLen + 3));
+    }
+
+    if (erroresFilas.length > 0 || avisosFilas.length > 0) {
+      const wsLog = workbook.addWorksheet('Errores de Lectura');
+      wsLog.getRow(1).values = ['Tipo', 'Detalle'];
+      for (let col = 1; col <= 2; col++) {
+        const cell = wsLog.getRow(1).getCell(col);
+        cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
+      }
+      let rLog = 2;
+      erroresFilas.forEach(err => {
+        wsLog.getRow(rLog++).values = ['Error (fila omitida)', err];
+      });
+      avisosFilas.forEach(av => {
+        wsLog.getRow(rLog++).values = ['Aviso (celda vacía)', av];
+      });
+      wsLog.getColumn(1).width = 24;
+      wsLog.getColumn(2).width = 80;
+    }
 
     const buffer = await workbook.xlsx.writeBuffer();
     this.guardarArchivo(new Blob([buffer]), filename);

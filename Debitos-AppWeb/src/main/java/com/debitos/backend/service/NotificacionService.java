@@ -301,6 +301,225 @@ public class NotificacionService {
         }
     }
 
+    // =========================================================================
+    // Solicitudes de Reversión de Anulación ("Anulación errónea")
+    // =========================================================================
+
+    @Transactional
+    public void registrarSolicitudReversionAnulacion(String usuario, String tipoDoc, String letraDoc, Integer ptovta, Integer numero, String motivo) {
+        if (motivo == null || motivo.trim().isEmpty()) {
+            throw new IllegalArgumentException("El motivo de la solicitud de anulación errónea es obligatorio.");
+        }
+        String usuarioOrigen = (usuario != null && !usuario.isBlank()) ? usuario.trim() : "Operador";
+        String tipo = (tipoDoc != null && !tipoDoc.isBlank()) ? tipoDoc.trim().toUpperCase() : "FC";
+        String letra = (letraDoc != null && !letraDoc.isBlank()) ? letraDoc.trim().toUpperCase() : "A";
+        int pv = ptovta != null ? ptovta : 0;
+        int num = numero != null ? numero : 0;
+        String motivoLimpio = motivo.trim();
+
+        Optional<Notificacion> existente = buscarSolicitudReversionActiva(tipo, letra, pv, num);
+        if (existente.isPresent()) {
+            log.info("Ya existe una solicitud de reversión de anulación pendiente para {} {}-{}-{} (ID {}).",
+                    tipo, letra, pv, num, existente.get().getId());
+            return;
+        }
+
+        String docRef = String.format("%s %s-%04d-%08d", tipo, letra, pv, num);
+        String titulo = String.format("Anulación Errónea Reportada: %s", docRef);
+        String mensaje = String.format("El usuario %s reportó una anulación errónea para %s. Motivo: %s",
+                usuarioOrigen, docRef, motivoLimpio);
+        if (mensaje.length() > 500) {
+            mensaje = mensaje.substring(0, 497) + "...";
+        }
+
+        Notificacion notif = new Notificacion(
+                "SOLICITUD_REVERSION_ANULACION",
+                titulo,
+                mensaje,
+                "OPERADOR_CONTADURIA",
+                usuarioOrigen,
+                tipo,
+                letra,
+                pv,
+                num
+        );
+
+        notificacionRepository.save(notif);
+        log.info("Notificación de anulación errónea registrada para {}: ID {}", docRef, notif.getId());
+    }
+
+    public List<Notificacion> obtenerSolicitudesReversionAnulacion() {
+        try {
+            if (notificacionRepository != null) {
+                return notificacionRepository.findSolicitudesReversionAnulacion();
+            }
+        } catch (Exception e) {
+            log.error("Error al obtener solicitudes de reversión de anulación: {}", e.getMessage(), e);
+        }
+        return Collections.emptyList();
+    }
+
+    public Optional<Notificacion> buscarSolicitudReversionActiva(String tipoDoc, String letraDoc, Integer ptovta, Integer numero) {
+        if (notificacionRepository == null || letraDoc == null || ptovta == null || numero == null) {
+            return Optional.empty();
+        }
+        try {
+            String tipoBuscado = tipoDoc != null ? tipoDoc.trim().toUpperCase() : "";
+            String tipoBaseBuscado = resolverTipoBase(tipoBuscado);
+            List<Notificacion> lista = notificacionRepository.findSolicitudesReversionPorDocumento(letraDoc.trim().toUpperCase(), ptovta, numero);
+            return lista.stream().filter(n -> {
+                String t = n.getTipoDoc() != null ? n.getTipoDoc().trim().toUpperCase() : "";
+                return t.equalsIgnoreCase(tipoBuscado) || resolverTipoBase(t).equalsIgnoreCase(tipoBaseBuscado);
+            }).findFirst();
+        } catch (Exception e) {
+            log.warn("Error al buscar solicitud de reversión activa para {} {}-{}-{}: {}", tipoDoc, letraDoc, ptovta, numero, e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    @Transactional
+    public void cancelarSolicitudReversionAnulacion(String tipoDoc, String letraDoc, Integer ptovta, Integer numero, String usuario) {
+        if (notificacionRepository == null) return;
+        try {
+            String letra = letraDoc != null ? letraDoc.trim().toUpperCase() : "";
+            int pv = ptovta != null ? ptovta : 0;
+            int num = numero != null ? numero : 0;
+            String tipoBuscado = tipoDoc != null ? tipoDoc.trim().toUpperCase() : "";
+            String tipoBase = resolverTipoBase(tipoBuscado);
+
+            List<Notificacion> lista = notificacionRepository.findSolicitudesReversionPorDocumento(letra, pv, num);
+            List<Notificacion> aEliminar = lista.stream().filter(n -> {
+                String t = n.getTipoDoc() != null ? n.getTipoDoc().trim().toUpperCase() : "";
+                return t.equalsIgnoreCase(tipoBuscado) || resolverTipoBase(t).equalsIgnoreCase(tipoBase);
+            }).toList();
+
+            if (!aEliminar.isEmpty()) {
+                notificacionRepository.deleteAll(aEliminar);
+                log.info("Usuario {} canceló {} solicitud(es) de reversión de anulación para {} {}-{}-{}",
+                        usuario, aEliminar.size(), tipoBuscado, letra, pv, num);
+            }
+        } catch (Exception e) {
+            log.error("Error al cancelar solicitud de reversión de anulación: {}", e.getMessage(), e);
+            throw new RuntimeException("No se pudo cancelar la solicitud de reversión de anulación: " + e.getMessage());
+        }
+    }
+
+    @Transactional
+    public void rechazarSolicitudReversionAnulacion(Long idNotificacion, String tipoDoc, String letraDoc, Integer ptovta, Integer numero, String motivoRechazo, String usuario) {
+        if (notificacionRepository == null) return;
+        try {
+            List<Notificacion> candidatos = new ArrayList<>();
+            if (idNotificacion != null) {
+                notificacionRepository.findById(idNotificacion).ifPresent(n -> {
+                    if ("SOLICITUD_REVERSION_ANULACION".equalsIgnoreCase(n.getTipoNotificacion())) {
+                        candidatos.add(n);
+                    }
+                });
+            }
+            if (candidatos.isEmpty() && letraDoc != null && ptovta != null && numero != null) {
+                String letra = letraDoc.trim().toUpperCase();
+                String tipoBuscado = tipoDoc != null ? tipoDoc.trim().toUpperCase() : "";
+                String tipoBase = resolverTipoBase(tipoBuscado);
+                List<Notificacion> lista = notificacionRepository.findSolicitudesReversionPorDocumento(letra, ptovta, numero);
+                candidatos.addAll(lista.stream().filter(n -> {
+                    String t = n.getTipoDoc() != null ? n.getTipoDoc().trim().toUpperCase() : "";
+                    return t.equalsIgnoreCase(tipoBuscado) || resolverTipoBase(t).equalsIgnoreCase(tipoBase);
+                }).toList());
+            }
+
+            String tipoEfectivo = (tipoDoc != null && !tipoDoc.isBlank()) ? tipoDoc.trim().toUpperCase() : "DOC";
+            String letraEfectiva = (letraDoc != null && !letraDoc.isBlank()) ? letraDoc.trim().toUpperCase() : "A";
+            int pvEfectivo = ptovta != null ? ptovta : 0;
+            int numEfectivo = numero != null ? numero : 0;
+
+            if (!candidatos.isEmpty()) {
+                Notificacion principal = candidatos.get(0);
+                if (principal.getTipoDoc() != null) tipoEfectivo = principal.getTipoDoc();
+                if (principal.getLetraDoc() != null) letraEfectiva = principal.getLetraDoc();
+                if (principal.getPtoVta() != null) pvEfectivo = principal.getPtoVta();
+                if (principal.getNumero() != null) numEfectivo = principal.getNumero();
+
+                notificacionRepository.deleteAll(candidatos);
+            }
+
+            String usuarioGestor = (usuario != null && !usuario.isBlank()) ? usuario.trim() : "Contaduría";
+            String docRef = String.format("%s %s-%04d-%08d", tipoEfectivo, letraEfectiva, pvEfectivo, numEfectivo);
+            String titulo = String.format("Reversión de Anulación Rechazada: %s", docRef);
+            String detalleMotivo = (motivoRechazo != null && !motivoRechazo.isBlank()) ? " Motivo: " + motivoRechazo.trim() : "";
+            String mensaje = String.format("El usuario %s rechazó la solicitud de anulación errónea de %s.%s",
+                    usuarioGestor, docRef, detalleMotivo);
+            if (mensaje.length() > 500) {
+                mensaje = mensaje.substring(0, 497) + "...";
+            }
+
+            Notificacion notifRechazo = new Notificacion(
+                    "SOLICITUD_REVERSION_RECHAZADA",
+                    titulo,
+                    mensaje,
+                    "OPERADOR",
+                    usuarioGestor,
+                    tipoEfectivo,
+                    letraEfectiva,
+                    pvEfectivo,
+                    numEfectivo
+            );
+            notificacionRepository.save(notifRechazo);
+            log.info("Solicitud de reversión rechazada para {} por {}. Notificación enviada a OPERADOR.", docRef, usuarioGestor);
+        } catch (Exception e) {
+            log.error("Error al rechazar solicitud de reversión de anulación: {}", e.getMessage(), e);
+            throw new RuntimeException("No se pudo rechazar la solicitud de reversión de anulación: " + e.getMessage());
+        }
+    }
+
+    @Transactional
+    public boolean completarSolicitudesReversionParaDocumento(String tipoDoc, String letraDoc, Integer ptovta, Integer numero, String usuarioGestor) {
+        if (notificacionRepository == null || letraDoc == null || ptovta == null || numero == null) return false;
+        try {
+            String letra = letraDoc.trim().toUpperCase();
+            String tipoBuscado = tipoDoc != null ? tipoDoc.trim().toUpperCase() : "";
+            String tipoBase = resolverTipoBase(tipoBuscado);
+            List<Notificacion> lista = notificacionRepository.findSolicitudesReversionPorDocumento(letra, ptovta, numero);
+            List<Notificacion> aEliminar = lista.stream().filter(n -> {
+                String t = n.getTipoDoc() != null ? n.getTipoDoc().trim().toUpperCase() : "";
+                return t.equalsIgnoreCase(tipoBuscado) || resolverTipoBase(t).equalsIgnoreCase(tipoBase);
+            }).toList();
+
+            if (!aEliminar.isEmpty()) {
+                Notificacion principal = aEliminar.get(0);
+                String tipoEfectivo = principal.getTipoDoc() != null ? principal.getTipoDoc() : tipoBuscado;
+                String letraEfectiva = principal.getLetraDoc() != null ? principal.getLetraDoc() : letra;
+                int pvEfectivo = principal.getPtoVta() != null ? principal.getPtoVta() : ptovta;
+                int numEfectivo = principal.getNumero() != null ? principal.getNumero() : numero;
+
+                notificacionRepository.deleteAll(aEliminar);
+
+                String gestor = (usuarioGestor != null && !usuarioGestor.isBlank()) ? usuarioGestor.trim() : "Contaduría";
+                String docRef = String.format("%s %s-%04d-%08d", tipoEfectivo, letraEfectiva, pvEfectivo, numEfectivo);
+                String titulo = String.format("Reversión de Anulación Aprobada: %s", docRef);
+                String mensaje = String.format("El usuario %s aprobó la solicitud de anulación errónea y reactivó el comprobante %s.",
+                        gestor, docRef);
+
+                Notificacion notifAprobacion = new Notificacion(
+                        "SOLICITUD_REVERSION_APROBADA",
+                        titulo,
+                        mensaje,
+                        "OPERADOR",
+                        gestor,
+                        tipoEfectivo,
+                        letraEfectiva,
+                        pvEfectivo,
+                        numEfectivo
+                );
+                notificacionRepository.save(notifAprobacion);
+                log.info("Eliminadas {} solicitudes de reversión y notificada aprobación a OPERADOR para {}", aEliminar.size(), docRef);
+                return true;
+            }
+        } catch (Exception e) {
+            log.warn("Error al completar solicitudes de reversión para {} {}-{}-{}: {}", tipoDoc, letraDoc, ptovta, numero, e.getMessage());
+        }
+        return false;
+    }
+
     private static String resolverTipoBase(String tipo) {
         if (tipo == null || tipo.trim().isEmpty()) return "";
         String t = tipo.trim().toUpperCase();

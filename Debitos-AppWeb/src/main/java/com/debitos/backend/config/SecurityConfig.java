@@ -1,6 +1,8 @@
 package com.debitos.backend.config;
 
 import com.debitos.backend.service.JwtAuthenticationFilter;
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,7 +22,9 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import java.util.ArrayList;
@@ -37,6 +41,9 @@ public class SecurityConfig {
     // IPs/orígenes de producción siempre permitidos, sin importar variables de entorno
     private static final List<String> ALWAYS_ALLOWED_ORIGINS = List.of(
             "http://172.16.14.210",
+            "http://debitos-auditoria.cmm.com.ar",
+            "https://debitos-auditoria.cmm.com.ar",
+            "http://debitos-auditoria.cmm.com.ar:8080",
             "http://localhost:4200",
             "http://localhost:8080"
     );
@@ -65,11 +72,12 @@ public class SecurityConfig {
                         })
                 )
                 .authorizeHttpRequests(auth -> auth
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/api/test/ping").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
-                        .requestMatchers("/", "/index.html", "/favicon.ico", "/*.js", "/*.css", "/assets/**", "/*.png", "/*.ico", "/*.svg", "/*.json", "/login", "/auditoria").permitAll()
+                        .requestMatchers("/", "/index.html", "/favicon.ico", "/*.js", "/*.css", "/assets/**", "/*.png", "/*.ico", "/*.svg", "/*.json", "/login", "/auditoria", "/directorio", "/directorio/**", "/admin", "/gestion-contable").permitAll()
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
@@ -104,7 +112,7 @@ public class SecurityConfig {
         configuration.setAllowedOriginPatterns(allOrigins);
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS", "HEAD", "PATCH"));
         configuration.setAllowedHeaders(Arrays.asList("*"));
-        configuration.setExposedHeaders(Arrays.asList("Authorization"));
+        configuration.setExposedHeaders(Arrays.asList("Authorization", "Content-Disposition"));
         configuration.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
@@ -129,9 +137,26 @@ public class SecurityConfig {
                         .allowedOriginPatterns(allOrigins.toArray(new String[0]))
                         .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS", "HEAD", "PATCH")
                         .allowedHeaders("*")
-                        .exposedHeaders("Authorization")
+                        .exposedHeaders("Authorization", "Content-Disposition")
                         .allowCredentials(true)
                         .maxAge(3600);
+            }
+
+            @Override
+            public void addInterceptors(InterceptorRegistry registry) {
+                registry.addInterceptor(new HandlerInterceptor() {
+                    @Override
+                    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+                        String uri = request.getRequestURI();
+                        if ("/".equals(uri) || "/index.html".equals(uri)
+                                || (!uri.startsWith("/api/") && !uri.contains("."))) {
+                            response.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+                            response.setHeader("Pragma", "no-cache");
+                            response.setHeader("Expires", "0");
+                        }
+                        return true;
+                    }
+                });
             }
         };
     }

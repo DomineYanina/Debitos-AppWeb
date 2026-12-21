@@ -985,7 +985,7 @@ class AuditoriaServiceTest {
         Object[] row = new Object[]{"2026-01", "1000.00", "210.00"};
         when(ambLiquidadoRepository.findTotalesFacturaMadre("A", 1, 1000))
                 .thenReturn(new Object[][]{row});
-        when(ambLiquidadoRepository.findByCabecera_Id(100L)).thenReturn(List.of(new AmbLiquidado()));
+        when(ambLiquidadoRepository.existsByCabeceraId(100L)).thenReturn(true);
 
         List<FilaHistorialDTO> historial = auditoriaService.obtenerHistorialComprobantes("FC", "A", 1, 1000);
 
@@ -1308,7 +1308,7 @@ class AuditoriaServiceTest {
                 .thenReturn(List.of(cabeceraNC));
         when(cabeceraRepository.findCandidatosPorTipoYGrupos(anyCollection(), anyCollection()))
                 .thenReturn(List.of(cand1));
-        when(notaDeDebitoRepository.findByCabecera_Id(501L)).thenReturn(List.of(new NotaDeDebito()));
+        when(notaDeDebitoRepository.existsByCabeceraId(501L)).thenReturn(true);
 
         List<CabeceraCandidataDTO> lista = auditoriaService.obtenerCabecerasDisponibles("ND", "NC", "A", 1, 2000);
         assertNotNull(lista);
@@ -1904,8 +1904,8 @@ class AuditoriaServiceTest {
         when(cabeceraRepository.findCandidatosPorTipoYGrupos(anyList(), anySet()))
                 .thenReturn(List.of(cab1, cab2));
 
-        when(notaDeCreditoRepository.findByCabecera_Id(101L)).thenReturn(List.of(new NotaDeCredito()));
-        when(notaDeCreditoRepository.findByCabecera_Id(102L)).thenReturn(Collections.emptyList());
+        when(notaDeCreditoRepository.existsByCabeceraId(101L)).thenReturn(true);
+        when(notaDeCreditoRepository.existsByCabeceraId(102L)).thenReturn(false);
         when(ncAjusteDeIvaRepository.findByCabecera_Id(anyLong())).thenReturn(Optional.empty());
 
         List<CabeceraCandidataDTO> candidatos = auditoriaService.obtenerCabecerasDisponibles("NC", "FC", "A", 1, 1000);
@@ -1952,7 +1952,7 @@ class AuditoriaServiceTest {
         when(cabeceraRepository.findByTipoAndLetraAndPtovtaAndNumero("NC", "A", 1, 2000))
                 .thenReturn(Optional.of(cabeceraNC));
         when(ambLiquidadoRepository.findAllById(anyList())).thenReturn(List.of(amb));
-        when(notaDeCreditoRepository.findByCabecera_Id(101L)).thenReturn(List.of(new NotaDeCredito()));
+        when(notaDeCreditoRepository.existsByCabeceraId(101L)).thenReturn(true);
 
         auditoriaService.procesarNuevaNotaCredito(req);
 
@@ -2450,8 +2450,7 @@ class AuditoriaServiceTest {
         ambExistente.setCodigo("420101");
         ambExistente.setFecha(LocalDate.of(2026, 5, 10));
 
-        when(ambLiquidadoRepository.findByCabecera_Id(cabeceraFC.getId())).thenReturn(List.of(ambExistente));
-        when(ambLiquidadoManualRepository.existsByIdAmbLiquidado(777)).thenReturn(true);
+        when(ambLiquidadoRepository.findManualesByCabeceraId(cabeceraFC.getId())).thenReturn(List.of(ambExistente));
         when(ambLiquidadoRepository.findAllById(List.of(777))).thenReturn(List.of(ambExistente));
 
         com.debitos.backend.dto.GuardarParcialResponseDTO response = auditoriaService.procesarGuardadoParcial(request);
@@ -2888,6 +2887,183 @@ class AuditoriaServiceTest {
                 .orElseThrow();
         assertEquals(new BigDecimal("31292202.08"), filaNde.getMontoNeto(), "El monto de la NDE debe ser el debe de cabecera ($ 31.292.202,08), no el de la ND 2024 ($ 30.678.629,49)");
         assertFalse(filaNde.isTienePrestaciones(), "La NDE sin prestaciones propias debe figurar con tienePrestaciones = false");
+    }
+
+    @Test
+    @DisplayName("procesarGuardadoParcial - Bloquea pisar o reasignar prestación ya imputada en NC de otra factura")
+    void testProcesarGuardadoParcial_BloqueaNcDeOtraFactura() {
+        Cabecera fc2115 = new Cabecera("FCE", "A", 30, 2115, LocalDate.of(2026, 7, 1), null, "INTERNADOS", "443", "OSDE");
+        fc2115.setId(468L);
+        fc2115.setIdEstado(1);
+
+        Cabecera fc2153 = new Cabecera("FCE", "A", 30, 2153, LocalDate.of(2026, 8, 3), null, "INTERNADOS", "443", "OSDE");
+        fc2153.setId(2353L);
+        fc2153.setIdEstado(1);
+
+        Cabecera nc1061 = new Cabecera("NCE", "A", 30, 1061, LocalDate.of(2026, 8, 13), null, "INTERNADOS", "443", "OSDE");
+        nc1061.setId(20113L);
+        nc1061.setAsociado(468L);
+        nc1061.setComprobante("NCE A0030-00001061");
+
+        AmbLiquidado prestacionDe2115 = new AmbLiquidado();
+        prestacionDe2115.setId(43596915);
+        prestacionDe2115.setCabecera(fc2115);
+
+        NotaDeCredito ncHistorica = new NotaDeCredito();
+        ncHistorica.setId(19977);
+        ncHistorica.setCabecera(nc1061);
+        ncHistorica.setPrestacion(prestacionDe2115);
+        ncHistorica.setCabeceraFacturaDestino(fc2115);
+        ncHistorica.setImporteDebitado(new BigDecimal("100997.85"));
+
+        GuardarParcialRequest req = new GuardarParcialRequest();
+        req.setDocumentoOrigen("FCE");
+        req.setLetra("A");
+        req.setPtovta(30);
+        req.setNumero(2153);
+        req.setUsuario("FernandaCortes");
+
+        RegistroAuditoriaDTO reg = new RegistroAuditoriaDTO();
+        reg.setId(43596915);
+        reg.setDebitoAceptado("SI");
+        reg.setMotivoDebito("Prestaciones incluidas en otra");
+        reg.setImporteDebitado(new BigDecimal("100997.85"));
+        req.setRegistros(List.of(reg));
+
+        when(cabeceraRepository.findByTipoInAndLetraAndPtovtaAndNumero(anyList(), eq("A"), eq(30), eq(2153)))
+                .thenReturn(List.of(fc2153));
+        when(ambLiquidadoRepository.findAllById(anyList())).thenReturn(List.of(prestacionDe2115));
+        when(notaDeCreditoRepository.findByPrestacionIdInAndNotaDeDebitoPadreIsNull(any()))
+                .thenReturn(List.of(ncHistorica));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () ->
+                auditoriaService.procesarGuardadoParcial(req)
+        );
+        assertTrue(ex.getMessage().contains("NCE A0030-00001061"));
+        assertEquals(468L, ncHistorica.getCabeceraFacturaDestino().getId());
+        verify(notaDeCreditoRepository, never()).saveAll(any());
+        verify(registroImputacionRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("procesarGuardadoParcial - Borrado desde otra factura no elimina NC ajena y restaura destino")
+    void testProcesarGuardadoParcial_BorradoNoEliminaNcAjena() {
+        Cabecera fc2115 = new Cabecera("FCE", "A", 30, 2115, LocalDate.of(2026, 7, 1), null, "INTERNADOS", "443", "OSDE");
+        fc2115.setId(468L);
+        fc2115.setIdEstado(1);
+
+        Cabecera fc2153 = new Cabecera("FCE", "A", 30, 2153, LocalDate.of(2026, 8, 3), null, "INTERNADOS", "443", "OSDE");
+        fc2153.setId(2353L);
+        fc2153.setIdEstado(1);
+
+        Cabecera nc1061 = new Cabecera("NCE", "A", 30, 1061, LocalDate.of(2026, 8, 13), null, "INTERNADOS", "443", "OSDE");
+        nc1061.setId(20113L);
+        nc1061.setAsociado(468L);
+        nc1061.setComprobante("NCE A0030-00001061");
+
+        AmbLiquidado prestacionDe2115 = new AmbLiquidado();
+        prestacionDe2115.setId(43596915);
+        prestacionDe2115.setCabecera(fc2115);
+
+        NotaDeCredito ncHistorica = new NotaDeCredito();
+        ncHistorica.setId(19977);
+        ncHistorica.setCabecera(nc1061);
+        ncHistorica.setPrestacion(prestacionDe2115);
+        ncHistorica.setCabeceraFacturaDestino(fc2153);
+
+        GuardarParcialRequest req = new GuardarParcialRequest();
+        req.setDocumentoOrigen("FCE");
+        req.setLetra("A");
+        req.setPtovta(30);
+        req.setNumero(2153);
+        req.setUsuario("FernandaCortes");
+        req.setIdsParaBorrar(List.of(43596915));
+
+        when(cabeceraRepository.findByTipoInAndLetraAndPtovtaAndNumero(anyList(), eq("A"), eq(30), eq(2153)))
+                .thenReturn(List.of(fc2153));
+        when(notaDeCreditoRepository.findByPrestacionIdInAndNotaDeDebitoPadreIsNull(eq(List.of(43596915))))
+                .thenReturn(List.of(ncHistorica));
+        when(ambLiquidadoManualRepository.findByIdAmbLiquidadoIn(eq(List.of(43596915))))
+                .thenReturn(Collections.emptyList());
+
+        auditoriaService.procesarGuardadoParcial(req);
+
+        verify(notaDeCreditoRepository, never()).deleteAll(any());
+        verify(notaDeCreditoRepository, times(1)).saveAll(eq(List.of(ncHistorica)));
+        assertEquals(468L, ncHistorica.getCabeceraFacturaDestino().getId());
+    }
+
+    @Test
+    @DisplayName("procesarNuevaNotaCredito - Bloquea reasignar prestación ya imputada en otra NC")
+    void testProcesarNuevaNotaCredito_BloqueaReasignarNcExistente() {
+        Cabecera fc2115 = new Cabecera("FCE", "A", 30, 2115, LocalDate.of(2026, 7, 1), null, "INTERNADOS", "443", "OSDE");
+        fc2115.setId(468L);
+        fc2115.setIdEstado(1);
+
+        Cabecera fc2153 = new Cabecera("FCE", "A", 30, 2153, LocalDate.of(2026, 8, 3), null, "INTERNADOS", "443", "OSDE");
+        fc2153.setId(2353L);
+        fc2153.setIdEstado(1);
+
+        Cabecera nc1061 = new Cabecera("NCE", "A", 30, 1061, LocalDate.of(2026, 8, 13), null, "INTERNADOS", "443", "OSDE");
+        nc1061.setId(20113L);
+        nc1061.setAsociado(468L);
+        nc1061.setComprobante("NCE A0030-00001061");
+
+        Cabecera nc1100 = new Cabecera("NCE", "A", 30, 1100, LocalDate.of(2026, 9, 23), null, "INTERNADOS", "443", "OSDE");
+        nc1100.setId(61209L);
+        nc1100.setAsociado(2353L);
+        nc1100.setComprobante("NCE A0030-00001100");
+
+        AmbLiquidado prestacionDe2115 = new AmbLiquidado();
+        prestacionDe2115.setId(43596915);
+        prestacionDe2115.setCabecera(fc2115);
+        prestacionDe2115.setTotalNeto(new BigDecimal("100997.85"));
+        prestacionDe2115.setIva(new BigDecimal("10604.77"));
+
+        NotaDeCredito ncHistorica = new NotaDeCredito();
+        ncHistorica.setId(19977);
+        ncHistorica.setCabecera(nc1061);
+        ncHistorica.setPrestacion(prestacionDe2115);
+
+        DatosNotaDTO datosNota = new DatosNotaDTO();
+        datosNota.setTipo("NCE");
+        datosNota.setLetra("A");
+        datosNota.setPuntoVenta("30");
+        datosNota.setNumero("1100");
+        datosNota.setFecha("2026-09-23");
+        datosNota.setTipoNc("Refactura");
+
+        RegistroAuditoriaDTO reg = new RegistroAuditoriaDTO();
+        reg.setId(43596915);
+        reg.setDebitoAceptado("SI");
+        reg.setMotivoDebito("Prestaciones incluidas en otra");
+        reg.setImporteDebitado(new BigDecimal("100997.85"));
+
+        NuevaNotaCreditoRequest req = new NuevaNotaCreditoRequest();
+        req.setOrigen("FCE");
+        req.setLetraOriginal("A");
+        req.setPtovtaOriginal(30);
+        req.setNumeroOriginal(2153);
+        req.setUsuario("FernandaCortes");
+        req.setDatosNota(datosNota);
+        req.setRegistros(List.of(reg));
+
+        when(cabeceraRepository.findByTipoInAndLetraAndPtovtaAndNumero(anyList(), eq("A"), eq(30), eq(2153)))
+                .thenReturn(List.of(fc2153));
+        when(cabeceraRepository.findByTipoAndLetraAndPtovtaAndNumero(eq("NCE"), eq("A"), eq(30), eq(1100)))
+                .thenReturn(Optional.of(nc1100));
+        when(ambLiquidadoRepository.findAllById(anyList())).thenReturn(List.of(prestacionDe2115));
+        when(notaDeCreditoRepository.existsByCabeceraId(61209L)).thenReturn(false);
+        when(ncAjusteDeIvaRepository.findByCabecera_Id(61209L)).thenReturn(Optional.empty());
+        when(notaDeCreditoRepository.findByPrestacionIdAndNotaDeDebitoPadreIsNull(43596915))
+                .thenReturn(Optional.of(ncHistorica));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () ->
+                auditoriaService.procesarNuevaNotaCredito(req)
+        );
+        assertTrue(ex.getMessage().contains("NCE A0030-00001061"));
+        assertEquals(20113L, ncHistorica.getCabecera().getId());
+        verify(notaDeCreditoRepository, never()).saveAll(any());
     }
 }
 

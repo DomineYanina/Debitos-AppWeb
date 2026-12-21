@@ -41,7 +41,9 @@ describe('AuditoriaComponent', () => {
       obtenerCabecerasDisponibles: () => of([]),
       guardarNuevaNotaDebitoAjusteIva: () => of({}),
       cambiarEstadoGrupo: () => of({ requiereConfirmacion: false, exito: true }),
-      obtenerConfiguracion: () => of({ permitirNcConjunta: false })
+      obtenerConfiguracion: () => of({ permitirNcConjunta: false }),
+      importarArchivoDebitos: () => of({}),
+      descargarPlantilla: () => of(new Blob())
     };
     authServiceSpy = {
       obtenerUsuario: () => 'tester',
@@ -51,6 +53,7 @@ describe('AuditoriaComponent', () => {
       isAdmin: () => false,
       isLoggedIn: () => false,
       esAdminReal: () => false,
+      obtenerRol: vi.fn().mockReturnValue('OPERADOR'),
       autenticado$: of(false)
     };
     notificacionServiceSpy = {
@@ -58,6 +61,8 @@ describe('AuditoriaComponent', () => {
       notificaciones$: of([]),
       noLeidasCount$: of(0),
       reportarDocumentoNoEncontrado: () => of({}),
+      solicitarReversionAnulacion: vi.fn().mockReturnValue(of({ mensaje: 'ok' })),
+      cancelarSolicitudReversionAnulacion: vi.fn().mockReturnValue(of({ mensaje: 'ok' })),
       cargarNotificaciones: () => {},
       iniciarPolling: () => {},
       detenerPolling: () => {}
@@ -65,6 +70,9 @@ describe('AuditoriaComponent', () => {
     excelServiceSpy = {
       exportarPrestaciones: vi.fn(),
       exportarHistorialComprobantes: vi.fn(),
+      exportarConciliacionDebitos: vi.fn(),
+      exportarReporteErroresConciliacion: vi.fn(),
+      guardarArchivo: vi.fn(),
     };
     routerSpy = { navigate: vi.fn() };
 
@@ -140,6 +148,77 @@ describe('AuditoriaComponent', () => {
       expect(component.prestaciones[0].debitoAceptado).toBe('SI');
       expect(component.prestaciones[1].debitoAceptado).toBe('NO');
       expect(component.cargando).toBe(false);
+    });
+
+    it('debería limpiar todos los filtros activos antes de buscar un nuevo documento', () => {
+      component.prestaciones = [
+        { id: 1, paciente: 'Perez', medico: 'Dr. House', codigo: '101', grupomodulo: 'G1', fecha: '2026-01-01', total: 1000 }
+      ] as unknown as Prestacion[];
+      component.filtroPaciente = 'Perez';
+      component.filtroProfesional = 'Dr. House';
+      component.filtroPrestacion = '101';
+      component.filtroGrupo = 'G1';
+      component.filtroFecha = '2026-01-01';
+      component.soloValorizadas = true;
+      component.soloSinMotivoDebito = true;
+      component.soloSinMotivoRefactura = true;
+      component.soloRefacturaSinImporte = true;
+      component.soloSinNC = true;
+      component.soloConDebitoAceptado = true;
+      component.soloDebitoAceptado = true;
+      component.soloDebitoRechazado = true;
+      component.paginaActual = 3;
+
+      const filtrosActivosAlLlamarServicio: boolean[] = [];
+      const nuevoDocData = [
+        { id: 10, paciente: 'Lopez', medico: 'Dr. Grey', codigo: '202', grupomodulo: 'G2', fecha: '2026-02-01', total: 0, debitoAceptado: '' },
+        { id: 11, paciente: 'Diaz', medico: 'Dr. Cuddy', codigo: '303', grupomodulo: 'G3', fecha: '2026-02-02', total: 1500, debitoAceptado: 'SI' }
+      ] as unknown as Prestacion[];
+
+      auditoriaServiceSpy.buscarPrestaciones = () => {
+        filtrosActivosAlLlamarServicio.push(component.hayFiltrosActivos);
+        return of(nuevoDocData);
+      };
+
+      component.busquedaForm.setValue({ tipo: 'FC', letra: 'A', puntoVenta: '1', numero: '456' });
+      component.onBuscar();
+
+      expect(filtrosActivosAlLlamarServicio).toEqual([false]);
+      expect(component.hayFiltrosActivos).toBe(false);
+      expect(component.filtroPaciente).toBe('');
+      expect(component.filtroProfesional).toBe('');
+      expect(component.filtroPrestacion).toBe('');
+      expect(component.filtroGrupo).toBe('');
+      expect(component.filtroFecha).toBe('');
+      expect(component.soloValorizadas).toBe(false);
+      expect(component.soloSinMotivoDebito).toBe(false);
+      expect(component.soloSinMotivoRefactura).toBe(false);
+      expect(component.soloRefacturaSinImporte).toBe(false);
+      expect(component.soloSinNC).toBe(false);
+      expect(component.soloConDebitoAceptado).toBe(false);
+      expect(component.soloDebitoAceptado).toBe(false);
+      expect(component.soloDebitoRechazado).toBe(false);
+      expect(component.paginaActual).toBe(1);
+      expect(component.prestacionesFiltradas.length).toBe(2);
+    });
+
+    it('no debería limpiar los filtros si la búsqueda es bloqueada por cambios sin guardar o formulario inválido', () => {
+      component.filtroPaciente = 'Perez';
+      component.soloValorizadas = true;
+
+      // Bloqueado por cambios sin guardar
+      component.modificadosSinGuardar.add(1);
+      component.busquedaForm.setValue({ tipo: 'FC', letra: 'A', puntoVenta: '1', numero: '456' });
+      component.onBuscar();
+      expect(component.filtroPaciente).toBe('Perez');
+      expect(component.soloValorizadas).toBe(true);
+
+      // Bloqueado por formulario inválido
+      component.modificadosSinGuardar.clear();
+      component.busquedaForm.setValue({ tipo: '', letra: '', puntoVenta: '', numero: '' });
+      component.onBuscar();
+      expect(component.filtroPaciente).toBe('Perez');
+      expect(component.soloValorizadas).toBe(true);
     });
   });
 
@@ -428,7 +507,7 @@ describe('AuditoriaComponent', () => {
       expect(component.prestacionesFiltradas[0].importeDebitado).toBeUndefined();
     });
 
-    it('debería asignar el total a importeRefactura cuando debitoAceptado sea "NO" y se seleccione motivo de refactura', () => {
+    it('debería asignar el total a importeRefactura cuando debitoAceptado esté definido ("SI" o "NO") y se seleccione motivo de refactura', () => {
       const p = { id: 12, total: 1500, totalNeto: 1500, debitoAceptado: 'NO', motivoRefactura: '' } as Prestacion;
       component.ejecutarIndividualRefactura(p, 'Falta documentación');
       expect(p.motivoRefactura).toBe('Falta documentación');
@@ -437,7 +516,12 @@ describe('AuditoriaComponent', () => {
       const p2 = { id: 13, total: 800, totalNeto: 800, debitoAceptado: 'SI', motivoRefactura: '' } as Prestacion;
       component.ejecutarIndividualRefactura(p2, 'Falta documentación');
       expect(p2.motivoRefactura).toBe('Falta documentación');
-      expect(p2.importeRefactura).toBeUndefined();
+      expect(p2.importeRefactura).toBe(800);
+
+      const p3 = { id: 17, total: 800, totalNeto: 800, debitoAceptado: '', motivoRefactura: '' } as Prestacion;
+      component.ejecutarIndividualRefactura(p3, 'Falta documentación');
+      expect(p3.motivoRefactura).toBe('Falta documentación');
+      expect(p3.importeRefactura).toBeUndefined();
     });
 
     it('no debería trasladar el importe a importeRefactura cuando motivoRefactura sea "No aplica"', () => {
@@ -1109,19 +1193,21 @@ describe('AuditoriaComponent', () => {
       expect(component.modificadosSinGuardar.has(1)).toBe(true);
     });
 
-    it('aplicarImporteRefacturaMasivo debería ignorar filas con débito aceptado SI', () => {
+    it('aplicarImporteRefacturaMasivo debería aplicar tanto en débito SI como NO e ignorar filas sin definir', () => {
       const p1 = { id: 1, debitoAceptado: 'SI', importeRefactura: undefined } as any;
       const p2 = { id: 2, debitoAceptado: 'NO', importeRefactura: undefined } as any;
-      component.registrosSeleccionados = [p1, p2];
+      const p3 = { id: 3, debitoAceptado: '', importeRefactura: undefined } as any;
+      component.registrosSeleccionados = [p1, p2, p3];
       component.importeRefacturaMasivo = 500;
 
       component.aplicarImporteRefacturaMasivo();
-      expect(p1.importeRefactura).toBeUndefined();
+      expect(p1.importeRefactura).toBe(500);
       expect(p2.importeRefactura).toBe(500);
+      expect(p3.importeRefactura).toBeUndefined();
     });
 
-    it('aplicarImporteRefacturaMasivo debería alertar si todas las filas tienen débito SI', () => {
-      const p1 = { id: 1, debitoAceptado: 'SI' } as any;
+    it('aplicarImporteRefacturaMasivo debería alertar si todas las filas tienen débito sin definir', () => {
+      const p1 = { id: 1, debitoAceptado: '' } as any;
       component.registrosSeleccionados = [p1];
       component.importeRefacturaMasivo = 500;
 
@@ -1437,8 +1523,8 @@ describe('AuditoriaComponent', () => {
       expect(p.importeDebitado).toBe(123.45);
     });
 
-    it('onCellValueChanged para motivoRefactura en fila con debito SI debería bloquearse', () => {
-      const p: any = { id: 1, debitoAceptado: 'SI' };
+    it('onCellValueChanged para motivoRefactura en fila con debito SI debería permitirse', () => {
+      const p: any = { id: 1, total: 1000, debitoAceptado: 'SI' };
       let alerta = '';
       component.mostrarAlerta = (msg: string) => { alerta = msg; };
       const event: any = {
@@ -1451,8 +1537,9 @@ describe('AuditoriaComponent', () => {
       };
 
       component.onCellValueChanged(event);
-      expect(alerta).toContain('No se puede asignar Motivo');
-      expect(p.motivoRefactura).toBe('');
+      expect(alerta).toBe('');
+      expect(p.motivoRefactura).toBe('Refactura 1');
+      expect(p.importeRefactura).toBe(1000);
     });
 
     it('onCellValueChanged para motivoRefactura con previo debería abrir modal y permitir aceptar/cancelar', () => {
@@ -1912,14 +1999,23 @@ describe('AuditoriaComponent', () => {
       expect(component.nuevaNotaForm.get('importeNd')?.value).toBeNull();
     });
 
-    it('aplicarMotivoRefacturaMasivo debería manejar avisos de debito SI y reemplazos con modal', () => {
+    it('aplicarMotivoRefacturaMasivo debería validar débito sin definir y manejar reemplazos con modal', () => {
       const alertSpy = vi.spyOn(component, 'mostrarAlerta');
       component.registrosSeleccionados = [
-        { id: 1, debitoAceptado: 'SI', motivoRefactura: '' } as any
+        { id: 1, debitoAceptado: '', motivoRefactura: '' } as any
       ];
       component.motivoRefacturaMasivoSeleccionado = 'Autorizado';
       component.aplicarMotivoRefacturaMasivo();
       expect(alertSpy.mock.calls[0][0]).toContain('Motivo de Refactura');
+
+      // También debe aplicar cuando debitoAceptado es SI
+      component.registrosSeleccionados = [
+        { id: 3, total: 500, debitoAceptado: 'SI', motivoRefactura: '' } as any
+      ];
+      component.motivoRefacturaMasivoSeleccionado = 'Autorizado';
+      component.aplicarMotivoRefacturaMasivo();
+      expect(component.registrosSeleccionados[0].motivoRefactura).toBe('Autorizado');
+      expect(component.registrosSeleccionados[0].importeRefactura).toBe(500);
 
       // Filas con motivo previo
       component.registrosSeleccionados = [
@@ -1996,9 +2092,10 @@ describe('AuditoriaComponent', () => {
       component.modalAceptarCb();
       expect(p.importeDebitado).toBeUndefined();
 
-      // Cambio a SI
+      // Cambio a SI debe conservar motivo, importe y comentarios de refactura
       p.motivoRefactura = 'Algo';
       p.importeRefactura = 100;
+      p.comentarios = 'Comentario ref';
       component.onCellValueChanged({
         data: p,
         colDef: { field: 'debitoAceptado' },
@@ -2007,8 +2104,9 @@ describe('AuditoriaComponent', () => {
         api: apiMock,
         node: nodeMock
       } as any);
-      expect(p.motivoRefactura).toBe('');
-      expect(p.importeRefactura).toBeUndefined();
+      expect(p.motivoRefactura).toBe('Algo');
+      expect(p.importeRefactura).toBe(100);
+      expect(p.comentarios).toBe('Comentario ref');
 
       // Cambio en importeDebitado con coma decimal
       component.onCellValueChanged({
@@ -2751,32 +2849,25 @@ describe('AuditoriaComponent', () => {
     it('acciones masivas comentarios e importes con advertencias parciales', () => {
       const alertSpy = vi.spyOn(component, 'mostrarAlerta');
 
-      // aplicarComentariosMasivo: todas con debito SI
-      component.registrosSeleccionados = [
-        { id: 1, debitoAceptado: 'SI' } as any
-      ];
-      component.comentariosMasivo = 'Obs';
-      component.aplicarComentariosMasivo();
-      expect(alertSpy.mock.calls[0][0]).toContain('No se pueden asignar Comentarios');
-
-      // aplicarComentariosMasivo: ninguna en NO
-      alertSpy.mockClear();
+      // aplicarComentariosMasivo: ninguna con Débito Aceptado definido
       component.registrosSeleccionados = [
         { id: 1, debitoAceptado: '' } as any
       ];
       component.comentariosMasivo = 'Obs';
       component.aplicarComentariosMasivo();
-      expect(alertSpy.mock.calls[0][0]).toContain('ninguna de las filas seleccionadas tiene el Débito Aceptado marcado como');
+      expect(alertSpy.mock.calls[0][0]).toContain('No se pueden asignar Comentarios de Refactura');
 
-      // aplicarComentariosMasivo: algunas en NO y otras en SI
+      // aplicarComentariosMasivo: algunas definidas (SI) y otras sin definir
       alertSpy.mockClear();
       component.registrosSeleccionados = [
-        { id: 1, debitoAceptado: 'NO' } as any,
-        { id: 2, debitoAceptado: 'SI' } as any
+        { id: 1, debitoAceptado: 'SI' } as any,
+        { id: 2, debitoAceptado: '' } as any
       ];
       component.comentariosMasivo = 'Obs';
       component.aplicarComentariosMasivo();
-      expect(alertSpy.mock.calls[0][0]).toContain('con Débito en \'NO\'');
+      expect(component.registrosSeleccionados[0].comentarios).toBe('Obs');
+      expect(component.registrosSeleccionados[1].comentarios).toBeUndefined();
+      expect(alertSpy.mock.calls[0][0]).toContain('Se ignoraron 1 fila(s)');
 
       // aplicarComentariosDebitoMasivo: ninguna con motivo
       alertSpy.mockClear();
@@ -2797,21 +2888,22 @@ describe('AuditoriaComponent', () => {
       component.aplicarComentariosDebitoMasivo();
       expect(alertSpy.mock.calls[0][0]).toContain('solo a 1 fila(s)');
 
-      // aplicarImporteRefacturaMasivo: todas con debito SI
+      // aplicarImporteRefacturaMasivo: todas sin definir
       alertSpy.mockClear();
-      component.registrosSeleccionados = [{ id: 1, debitoAceptado: 'SI' } as any];
+      component.registrosSeleccionados = [{ id: 1, debitoAceptado: '' } as any];
       component.importeRefacturaMasivo = 150;
       component.aplicarImporteRefacturaMasivo();
       expect(alertSpy.mock.calls[0][0]).toContain('Solo se puede asignar un Importe de Refactura');
 
-      // aplicarImporteRefacturaMasivo: algunas con debito SI
+      // aplicarImporteRefacturaMasivo: algunas con débito SI/NO y otras sin definir
       alertSpy.mockClear();
       component.registrosSeleccionados = [
-        { id: 1, debitoAceptado: 'NO' } as any,
-        { id: 2, debitoAceptado: 'SI' } as any
+        { id: 1, debitoAceptado: 'SI' } as any,
+        { id: 2, debitoAceptado: '' } as any
       ];
       component.importeRefacturaMasivo = 150;
       component.aplicarImporteRefacturaMasivo();
+      expect(component.registrosSeleccionados[0].importeRefactura).toBe(150);
       expect(alertSpy.mock.calls[0][0]).toContain('Se ignoraron 1 fila(s)');
 
       // ejecutarMasivoDebitoAceptado a 'NO' con motivo de refactura
@@ -2819,7 +2911,19 @@ describe('AuditoriaComponent', () => {
       component.ejecutarMasivoDebitoAceptado('NO', true);
       expect(component.registrosSeleccionados[0].importeRefactura).toBe(500);
 
-      // abrirModalNuevaNota ND con filas en NO
+      // ejecutarMasivoDebitoAceptado a 'SI' conserva datos de refactura previos
+      component.registrosSeleccionados = [{ id: 1, total: 500, debitoAceptado: 'NO', motivoRefactura: 'Autorizado', importeRefactura: 500, comentarios: 'Obs' } as any];
+      component.ejecutarMasivoDebitoAceptado('SI', true);
+      expect(component.registrosSeleccionados[0].motivoRefactura).toBe('Autorizado');
+      expect(component.registrosSeleccionados[0].importeRefactura).toBe(500);
+      expect(component.registrosSeleccionados[0].comentarios).toBe('Obs');
+
+      // abrirModalNuevaNota ND con filas en NO o con refactura cargada en SI
+      component.prestaciones = [{ id: 1, debitoAceptado: 'SI', motivoRefactura: 'Autorizado', importeRefactura: 250 } as any];
+      component.abrirModalNuevaNota('ND');
+      expect(component.tipoNuevaNota).toBe('ND');
+      expect(component.modalNuevaNotaVisible).toBe(true);
+
       component.prestaciones = [{ id: 1, debitoAceptado: 'NO' } as any];
       component.abrirModalNuevaNota('ND');
       expect(component.tipoNuevaNota).toBe('ND');
@@ -3285,6 +3389,3016 @@ describe('AuditoriaComponent', () => {
       expect(alertSpy).toHaveBeenCalled();
       expect(alertSpy.mock.calls[0][0]).toContain("'Débito Aceptado' está incompleto");
       expect(component.modalNuevaNotaVisible).toBe(false);
+    });
+
+    it('debería vincular ítems duplicados en conflicto a la siguiente candidata libre de igual score máximo', () => {
+      const cand1 = { idAmbLiquidado: 101, descripcion: 'COMPLEMENTO 180', score: 80 } as any;
+      const cand2 = { idAmbLiquidado: 102, descripcion: 'COMPLEMENTO 180', score: 80 } as any;
+      const candPeor = { idAmbLiquidado: 103, descripcion: 'OTRA PRESTACION', score: 40 } as any;
+
+      const item1 = {
+        idTemporal: 'ITEM-1',
+        estado: 'AMBIGUO',
+        candidataRecomendada: cand1,
+        candidatasMismaFactura: [cand1, cand2]
+      } as any;
+      const item2 = {
+        idTemporal: 'ITEM-2',
+        estado: 'AMBIGUO',
+        candidataRecomendada: cand1,
+        candidatasMismaFactura: [cand1, cand2]
+      } as any;
+      const item3 = {
+        idTemporal: 'ITEM-3',
+        estado: 'AMBIGUO',
+        candidataRecomendada: cand1,
+        candidatasMismaFactura: [cand1, candPeor]
+      } as any;
+
+      component.resumenConciliacion = {
+        cantidadMatcheadas: 0,
+        cantidadPendientes: 3,
+        items: [item1, item2, item3]
+      } as any;
+      component.itemsConciliacionSeleccionados = new Set(['ITEM-1', 'ITEM-2', 'ITEM-3']);
+
+      component.vincularSeleccionadasASugeridas();
+
+      expect(item1.estado).toBe('MATCH_EXACTO');
+      expect(item1.idAmbLiquidado).toBe(101);
+      expect(item2.estado).toBe('MATCH_EXACTO');
+      expect(item2.idAmbLiquidado).toBe(102);
+      expect(item3.estado).toBe('AMBIGUO');
+      expect(item3.idAmbLiquidado).toBeUndefined();
+      expect(component.resumenConciliacion?.cantidadMatcheadas).toBe(2);
+      expect(component.resumenConciliacion?.cantidadPendientes).toBe(1);
+    });
+
+    it('debería incluir sugerencias de otro paciente en conteos, selección y vinculación masiva con aviso visual ámbar', () => {
+      const candMismoPac = {
+        idAmbLiquidado: 201,
+        descripcion: 'CONSULTA EN CONSULTORIO',
+        score: 90,
+        pacienteDistinto: false
+      } as any;
+      const candOtroPac = {
+        idAmbLiquidado: 202,
+        descripcion: 'CONSULTA EN CONSULTORIO',
+        paciente: 'CERTO ALMA CONSTANZA',
+        carnet: '242381902',
+        pacienteDistinto: true,
+        score: 100
+      } as any;
+
+      const itemMismoPac = {
+        idTemporal: 'ITEM-MISMO',
+        estado: 'NO_ENCONTRADO',
+        paciente: 'IMPERIAL, NAHUEL NICOLAS',
+        candidataRecomendada: candMismoPac,
+        candidatasMismaFactura: [candMismoPac]
+      } as any;
+      const itemOtroPac = {
+        idTemporal: 'ITEM-OTRO',
+        estado: 'NO_ENCONTRADO',
+        paciente: 'GARCIA, MORENA LUDMILA',
+        candidataRecomendada: candOtroPac,
+        candidatasMismaFactura: [candOtroPac]
+      } as any;
+
+      component.resumenConciliacion = {
+        cantidadMatcheadas: 0,
+        cantidadPendientes: 2,
+        totalFilasArchivo: 2,
+        items: [itemMismoPac, itemOtroPac]
+      } as any;
+      component.modalConciliacionVisible = true;
+      component.cdr.detectChanges();
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+      const badgeOtroPac = el.querySelector('.badge-fila-otro-pac');
+      const btnVincularOtroPac = el.querySelector('.btn-grid-vincular-otro-pac');
+      expect(badgeOtroPac?.textContent).toContain('Otro paciente');
+      expect(badgeOtroPac?.textContent).toContain('CERTO ALMA CONSTANZA');
+      expect(btnVincularOtroPac).toBeTruthy();
+
+      expect(component.getCantidadTotalConSugerenciaPendientes()).toBe(2);
+
+      component.seleccionarPendientesConSugerencia();
+      expect(component.itemsConciliacionSeleccionados.has('ITEM-MISMO')).toBe(true);
+      expect(component.itemsConciliacionSeleccionados.has('ITEM-OTRO')).toBe(true);
+      expect(component.getCantidadSeleccionadasConSugerencia()).toBe(2);
+
+      component.vincularSeleccionadasASugeridas();
+      expect(itemMismoPac.estado).toBe('MATCH_EXACTO');
+      expect(itemMismoPac.idAmbLiquidado).toBe(201);
+      expect(itemOtroPac.estado).toBe('MATCH_EXACTO');
+      expect(itemOtroPac.idAmbLiquidado).toBe(202);
+    });
+
+    it('debería mostrar aviso visual en el modal cuando el archivo solo tiene prestaciones aprobadas sin débitos', () => {
+      component.resumenConciliacion = {
+        nombreArchivo: '443 31-8856.csv',
+        codigoCobertura: '443',
+        nombreCobertura: 'OSDE',
+        facturaDetectada: 'FAC A 0031-00008856',
+        totalFilasArchivo: 0,
+        cantidadSinDebitoOmitidas: 3,
+        totalDebitadoArchivo: 0,
+        cantidadMatcheadas: 0,
+        montoMatcheado: 0,
+        cantidadPendientes: 0,
+        montoPendiente: 0,
+        items: []
+      };
+      component.modalConciliacionVisible = true;
+      component.cdr.detectChanges();
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+      const estadoVacio = el.querySelector('.conciliacion-estado-vacio');
+      const cardAprobado = el.querySelector('.conciliacion-vacio-card.estado-aprobado');
+      const tabla = el.querySelector('.tabla-conciliacion');
+      const btnAplicar = el.querySelector('.btn-modal-aplicar-conciliacion') as HTMLButtonElement;
+
+      expect(component.tienePrestacionesDebitadasEnArchivo()).toBe(false);
+      expect(component.getCantidadSinDebitoOmitidas()).toBe(3);
+      expect(estadoVacio).toBeTruthy();
+      expect(cardAprobado).toBeTruthy();
+      expect(estadoVacio?.textContent).toContain('Sin prestaciones debitadas en el archivo');
+      expect(estadoVacio?.textContent).toContain('las 3 prestaciones registradas figuran aprobadas');
+      expect(el.querySelector('.subtitulo-modal')?.textContent).toContain('Sin débito (aprobadas): 3');
+      expect(tabla).toBeNull();
+      expect(btnAplicar?.disabled).toBe(true);
+    });
+
+    it('debería mostrar aviso visual informativo en el modal cuando el archivo no tiene ítems debitados ni omitidos', () => {
+      component.resumenConciliacion = {
+        nombreArchivo: 'vacio.csv',
+        codigoCobertura: '443',
+        nombreCobertura: 'OSDE',
+        facturaDetectada: 'FAC A 0031-00008856',
+        totalFilasArchivo: 0,
+        cantidadSinDebitoOmitidas: 0,
+        totalDebitadoArchivo: 0,
+        cantidadMatcheadas: 0,
+        montoMatcheado: 0,
+        cantidadPendientes: 0,
+        montoPendiente: 0,
+        items: []
+      };
+      component.modalConciliacionVisible = true;
+      component.cdr.detectChanges();
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+      const estadoVacio = el.querySelector('.conciliacion-estado-vacio');
+      const cardInfo = el.querySelector('.conciliacion-vacio-card.estado-info');
+      const btnAplicar = el.querySelector('.btn-modal-aplicar-conciliacion') as HTMLButtonElement;
+
+      expect(estadoVacio).toBeTruthy();
+      expect(cardInfo).toBeTruthy();
+      expect(estadoVacio?.textContent).toContain('No se encontraron prestaciones debitadas en el archivo');
+      expect(btnAplicar?.disabled).toBe(true);
+    });
+
+    it('debería mostrar tooltip de trazabilidad y etiqueta ídem para motivos heredados en el modal de conciliación', () => {
+      const itemDirecto: any = {
+        idTemporal: 'ITEM-1',
+        estado: 'MATCH_EXACTO',
+        paciente: 'ITURRE,ARIA ALAI',
+        fecha: '2026-08-28',
+        codigo: '420101',
+        facturado: 24708.36,
+        debitado: 22360.51,
+        motivoOriginal: 'Obligatorio -Refacturar SIN IVA',
+        motivoHomologado: 'Iva mal facturado'
+      };
+      const itemHeredado: any = {
+        idTemporal: 'ITEM-2',
+        estado: 'MATCH_EXACTO',
+        paciente: 'ROMERO,CANDELA',
+        fecha: '2026-09-18',
+        codigo: '427201',
+        facturado: 28509.65,
+        debitado: 25800.59,
+        motivoOriginal: 'Idem débito anterior (heredado de: Obligatorio -Refacturar SIN IVA)',
+        motivoHomologado: 'Iva mal facturado'
+      };
+      const itemSinMotivo: any = {
+        idTemporal: 'ITEM-3',
+        estado: 'MATCH_EXACTO',
+        paciente: 'PEREZ,JUAN',
+        fecha: '2026-09-19',
+        codigo: '420101',
+        facturado: 10000,
+        debitado: 10000,
+        motivoOriginal: 'Idem débito anterior (heredado de: Falta protocolo especial)',
+        motivoHomologado: ''
+      };
+
+      expect(component.esMotivoHeredadoConciliacion(itemDirecto)).toBe(false);
+      expect(component.esMotivoHeredadoConciliacion(itemHeredado)).toBe(true);
+      expect(component.getTooltipMotivoConciliacion(itemDirecto)).toBe(
+        'Motivo original en archivo: Obligatorio -Refacturar SIN IVA'
+      );
+      expect(component.getTooltipMotivoConciliacion(itemHeredado)).toBe(
+        'Motivo original en archivo: Idem débito anterior (heredado de: Obligatorio -Refacturar SIN IVA)'
+      );
+      expect(component.getTooltipMotivoConciliacion(itemSinMotivo)).toContain(
+        'Motivo original en archivo: Idem débito anterior (heredado de: Falta protocolo especial)'
+      );
+
+      component.resumenConciliacion = {
+        nombreArchivo: '573 31-1965.pdf',
+        codigoCobertura: '573',
+        nombreCobertura: 'MEDIFE',
+        facturaDetectada: 'FCE A 0031-00001965',
+        totalFilasArchivo: 3,
+        cantidadSinDebitoOmitidas: 0,
+        totalDebitadoArchivo: 58161.10,
+        cantidadMatcheadas: 3,
+        montoMatcheado: 58161.10,
+        cantidadPendientes: 0,
+        montoPendiente: 0,
+        items: [itemDirecto, itemHeredado, itemSinMotivo]
+      };
+      component.modalConciliacionVisible = true;
+      component.cdr.detectChanges();
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+      const celdasMotivo = el.querySelectorAll('.tabla-conciliacion tbody td.col-motivo');
+      expect(celdasMotivo.length).toBe(3);
+
+      const spanDirecto = celdasMotivo[0].querySelector('.motivo-homologado-texto');
+      expect(spanDirecto?.getAttribute('title')).toBe('Motivo original en archivo: Obligatorio -Refacturar SIN IVA');
+      expect(celdasMotivo[0].querySelector('.badge-motivo-heredado')).toBeNull();
+
+      const spanHeredado = celdasMotivo[1].querySelector('.motivo-homologado-texto');
+      expect(spanHeredado?.getAttribute('title')).toBe(
+        'Motivo original en archivo: Idem débito anterior (heredado de: Obligatorio -Refacturar SIN IVA)'
+      );
+      expect(celdasMotivo[1].querySelector('.badge-motivo-heredado')?.textContent?.trim()).toBe('ídem');
+
+      const badgeSinMotivo = celdasMotivo[2].querySelector('.badge-sin-motivo-modal');
+      expect(badgeSinMotivo?.getAttribute('title')).toContain('Falta protocolo especial');
+    });
+
+    it('debería filtrar por Paciente, Fecha, Práctica y Motivo de Débito en el modal de conciliación', () => {
+      const itemsMock: any[] = [
+        {
+          idTemporal: 'C-1',
+          estado: 'MATCH_EXACTO',
+          socio: '100/1',
+          paciente: 'MARTÍNEZ, DANTE',
+          fecha: '2026-10-06',
+          codigo: '420101',
+          descripcion: 'CONSULTA EN CONSULTORIO',
+          facturado: 23219.70,
+          debitado: 769.77,
+          motivoOriginal: 'Dif arancel',
+          motivoHomologado: 'Diferencia de aranceles'
+        },
+        {
+          idTemporal: 'C-2',
+          estado: 'MATCH_EXACTO',
+          socio: '200/2',
+          paciente: 'RIOS, CAMILA',
+          fecha: '2026-09-29',
+          codigo: '420101',
+          descripcion: 'CONSULTA EN CONSULTORIO',
+          facturado: 22831.55,
+          debitado: 381.62,
+          motivoOriginal: 'Falta orden',
+          motivoHomologado: 'Falta autorización'
+        },
+        {
+          idTemporal: 'C-3',
+          estado: 'NO_ENCONTRADO',
+          socio: '300/3',
+          paciente: 'RIOS, JULIETA',
+          fecha: '2026-10-20',
+          codigo: '180101',
+          descripcion: 'ECOGRAFIA ABDOMINAL',
+          facturado: 45000,
+          debitado: 15000,
+          motivoOriginal: 'Sin homologar',
+          motivoHomologado: ''
+        }
+      ];
+
+      component.resumenConciliacion = {
+        nombreArchivo: '405 31-3799.pdf',
+        codigoCobertura: '405',
+        nombreCobertura: 'SANCOR SALUD',
+        facturaDetectada: 'FAC B 0031-00003799',
+        totalFilasArchivo: 3,
+        cantidadSinDebitoOmitidas: 0,
+        totalDebitadoArchivo: 16151.39,
+        cantidadMatcheadas: 2,
+        montoMatcheado: 1151.39,
+        cantidadPendientes: 1,
+        montoPendiente: 15000,
+        items: itemsMock
+      };
+      component.filtroEstadoConciliacion = 'TODAS';
+      component.modalConciliacionVisible = true;
+      component.cdr.detectChanges();
+      fixture.detectChanges();
+
+      // Opciones generadas dinámicamente
+      expect(component.getOpcionesFechaConciliacion()).toEqual(['2026-09-29', '2026-10-06', '2026-10-20']);
+      expect(component.getOpcionesPracticaConciliacion().map(p => p.value)).toEqual(['180101', '420101']);
+      expect(component.getOpcionesMotivoConciliacion()).toEqual(['Diferencia de aranceles', 'Falta autorización']);
+      expect(component.tieneSinMotivoEnEstadoConciliacion()).toBe(true);
+
+      // Filtro por Paciente y por Socio / Carnet (sin distinguir mayúsculas ni tildes)
+      component.filtroConciliacionPaciente = 'martinez';
+      expect(component.getItemsConciliacionFiltrados().map(i => i.idTemporal)).toEqual(['C-1']);
+
+      component.filtroConciliacionPaciente = '300/3';
+      expect(component.getItemsConciliacionFiltrados().map(i => i.idTemporal)).toEqual(['C-3']);
+
+      component.filtroConciliacionPaciente = 'rios';
+      expect(component.getItemsConciliacionFiltrados().map(i => i.idTemporal)).toEqual(['C-2', 'C-3']);
+
+      // Formato limpio del código de práctica
+      expect(component.formatearCodigoPracticaConciliacion('420101 - NM')).toBe('420101 · NM');
+
+      // Combinación con Fecha
+      component.filtroConciliacionFecha = '2026-10-20';
+      expect(component.getItemsConciliacionFiltrados().map(i => i.idTemporal)).toEqual(['C-3']);
+
+      // Limpiar individualmente y filtrar por Práctica
+      component.resetFiltrosConciliacion();
+      expect(component.tieneFiltrosConciliacionActivos()).toBe(false);
+      component.filtroConciliacionPractica = '420101';
+      expect(component.getItemsConciliacionFiltrados().map(i => i.idTemporal)).toEqual(['C-1', 'C-2']);
+
+      // Filtro por Motivo de Débito (específico y Sin motivo)
+      component.filtroConciliacionMotivo = 'Falta autorización';
+      expect(component.getItemsConciliacionFiltrados().map(i => i.idTemporal)).toEqual(['C-2']);
+
+      component.limpiarFiltroConciliacion('practica');
+      component.filtroConciliacionMotivo = component.FILTRO_CONCILIACION_SIN_MOTIVO;
+      expect(component.getItemsConciliacionFiltrados().map(i => i.idTemporal)).toEqual(['C-3']);
+
+      // Verificar presencia de los controles de filtro en dos niveles y sin emojis nativos
+      component.cdr.detectChanges();
+      fixture.detectChanges();
+      const el: HTMLElement = fixture.nativeElement;
+      const sectorFiltros = el.querySelector('.filtros-conciliacion-bar');
+      expect(sectorFiltros).not.toBeNull();
+      expect(sectorFiltros?.querySelector('.conciliacion-toolbar-nivel1 .pills-filtros-conciliacion')).not.toBeNull();
+      expect(sectorFiltros?.querySelector('.conciliacion-toolbar-nivel2 #filtroConcPaciente')).not.toBeNull();
+      expect(sectorFiltros?.querySelector('.conciliacion-toolbar-nivel2 #filtroConcFecha')).not.toBeNull();
+      expect(sectorFiltros?.querySelector('.conciliacion-toolbar-nivel2 #filtroConcPractica')).not.toBeNull();
+      expect(sectorFiltros?.querySelector('.conciliacion-toolbar-nivel2 #filtroConcMotivo')).not.toBeNull();
+      const modalTexto = el.querySelector('.modal-conciliacion-box')?.textContent || '';
+      expect(modalTexto).not.toMatch(/[⚠️🔗📁📂🔍📋💊☑️➕💡ℹ️📥]/);
+    });
+
+    it('debería ordenar las columnas de la tabla en el modal de conciliación sin mutar los ítems originales', () => {
+      const itemsMock: any[] = [
+        {
+          idTemporal: 'O-1',
+          estado: 'MATCH_EXACTO',
+          socio: '200/1',
+          paciente: 'RIOS, CAMILA',
+          fecha: '2026-10-20',
+          codigo: '420101',
+          descripcion: 'CONSULTA',
+          facturado: 20000,
+          debitado: 500,
+          motivoOriginal: 'M1',
+          motivoHomologado: 'Falta autorización'
+        },
+        {
+          idTemporal: 'O-2',
+          estado: 'NO_ENCONTRADO',
+          socio: '100/1',
+          paciente: 'GENTILE, GIOVANNA',
+          fecha: '2026-09-29',
+          codigo: '180101',
+          descripcion: 'ECOGRAFIA',
+          facturado: 45000,
+          debitado: 15000,
+          motivoOriginal: 'M2',
+          motivoHomologado: 'Diferencia de aranceles'
+        },
+        {
+          idTemporal: 'O-3',
+          estado: 'MATCH_EXACTO',
+          socio: '300/1',
+          paciente: 'VARELA, LOLA',
+          fecha: '2026-10-06',
+          codigo: '420101',
+          descripcion: 'CONSULTA',
+          facturado: 10000,
+          debitado: 2500,
+          motivoOriginal: '',
+          motivoHomologado: ''
+        }
+      ];
+
+      component.resumenConciliacion = {
+        nombreArchivo: 'test.pdf',
+        codigoCobertura: '405',
+        nombreCobertura: 'SANCOR',
+        facturaDetectada: 'FAC B 0031-00003799',
+        totalFilasArchivo: 3,
+        cantidadSinDebitoOmitidas: 0,
+        totalDebitadoArchivo: 18000,
+        cantidadMatcheadas: 2,
+        montoMatcheado: 3000,
+        cantidadPendientes: 1,
+        montoPendiente: 15000,
+        items: itemsMock
+      };
+      component.filtroEstadoConciliacion = 'TODAS';
+      component.modalConciliacionVisible = true;
+      component.cdr.detectChanges();
+      fixture.detectChanges();
+
+      // Ordenar por Paciente ascendente, descendente y deshacer en el tercer click
+      component.ordenarConciliacion('paciente');
+      expect(component.getIconoOrdenConciliacion('paciente')).toBe('▲');
+      expect(component.getItemsConciliacionFiltrados().map(i => i.idTemporal)).toEqual(['O-2', 'O-1', 'O-3']);
+
+      component.ordenarConciliacion('paciente');
+      expect(component.getIconoOrdenConciliacion('paciente')).toBe('▼');
+      expect(component.getItemsConciliacionFiltrados().map(i => i.idTemporal)).toEqual(['O-3', 'O-1', 'O-2']);
+
+      component.ordenarConciliacion('paciente');
+      expect(component.columnaOrdenConciliacion).toBe('');
+      expect(component.getIconoOrdenConciliacion('paciente')).toBe('↕');
+      expect(component.getItemsConciliacionFiltrados().map(i => i.idTemporal)).toEqual(['O-1', 'O-2', 'O-3']);
+
+      // Ordenar por Fecha ascendente
+      component.ordenarConciliacion('fecha');
+      expect(component.getItemsConciliacionFiltrados().map(i => i.idTemporal)).toEqual(['O-2', 'O-3', 'O-1']);
+
+      // Ordenar por Debitado descendente
+      component.ordenarConciliacion('debitado');
+      expect(component.getItemsConciliacionFiltrados().map(i => i.idTemporal)).toEqual(['O-1', 'O-3', 'O-2']);
+      component.ordenarConciliacion('debitado');
+      expect(component.getItemsConciliacionFiltrados().map(i => i.idTemporal)).toEqual(['O-2', 'O-3', 'O-1']);
+
+      // Ordenar por Motivo Homologado ascendente (vacíos al final)
+      component.ordenarConciliacion('motivo');
+      expect(component.getItemsConciliacionFiltrados().map(i => i.idTemporal)).toEqual(['O-2', 'O-1', 'O-3']);
+
+      // El array original no fue mutado
+      expect(component.resumenConciliacion.items.map(i => i.idTemporal)).toEqual(['O-1', 'O-2', 'O-3']);
+
+      // Verificar cabeceras ordenables y botón de cierre en la cabecera del modal
+      component.cdr.detectChanges();
+      fixture.detectChanges();
+      const el: HTMLElement = fixture.nativeElement;
+      const sortableHeaders = el.querySelectorAll('.tabla-conciliacion thead th.sortable-col');
+      expect(sortableHeaders.length).toBe(9);
+      const btnCerrar = el.querySelector('.modal-header-conciliacion > .btn-cerrar-modal');
+      expect(btnCerrar).not.toBeNull();
+    });
+
+    it('debería bloquear la selección e importación de prestaciones que ya tienen una NC previa en otra factura', () => {
+      component.tipoBusquedaRealizada = 'FCE';
+      component.busquedaForm.patchValue({ tipo: 'FCE', letra: 'A', puntoVenta: '30', numero: '2153' });
+      component.prestaciones = [{ id: 1, paciente: 'Nativo 2153', motivoDebito: '' } as any];
+      component.prestacionesFiltradas = [...component.prestaciones];
+
+      const pDisponible = {
+        id: 101,
+        paciente: 'UBERMAN MARCELO',
+        codigo: '999999',
+        descripcion: 'PRESTACION SIN NC',
+        cantidad: 1,
+        totalNeto: 50000,
+        total: 55250,
+        facturaOrigenTipo: 'FCE',
+        facturaOrigenLetra: 'A',
+        facturaOrigenPtovta: 30,
+        facturaOrigenNumero: 2115
+      } as any;
+
+      const pConNcPrevia = {
+        id: 102,
+        paciente: 'UBERMAN MARCELO',
+        codigo: '298806',
+        descripcion: 'EEG DEL SUENO',
+        cantidad: 1,
+        totalNeto: 100997.85,
+        total: 111602.62,
+        ncTipo: 'NCE',
+        ncLetra: 'A',
+        ncPtoVenta: 30,
+        ncNumero: 1061,
+        facturaOrigenTipo: 'FCE',
+        facturaOrigenLetra: 'A',
+        facturaOrigenPtovta: 30,
+        facturaOrigenNumero: 2115
+      } as any;
+
+      component.prestacionesCandidatasImportar = [pDisponible, pConNcPrevia];
+      component.prestacionesCandidatasFiltradas = [pDisponible, pConNcPrevia];
+
+      expect(component.tieneNcPrevia(pDisponible)).toBe(false);
+      expect(component.tieneNcPrevia(pConNcPrevia)).toBe(true);
+      expect(component.formatearNcPrevia(pConNcPrevia)).toBe('NCE A-0030-00001061');
+      expect(component.cantidadCandidatasConNcPrevia).toBe(1);
+      expect(component.cantidadCandidatasDisponiblesImportar).toBe(1);
+
+      // Intentar seleccionar individualmente una prestación con NC previa no debe agregarla
+      component.toggleSeleccionCandidata(102);
+      expect(component.prestacionesSeleccionadasParaImportar.has(102)).toBe(false);
+
+      // Seleccionar todas solo debe incluir las disponibles sin NC
+      component.toggleSeleccionarTodasCandidatas();
+      expect(component.prestacionesSeleccionadasParaImportar.has(101)).toBe(true);
+      expect(component.prestacionesSeleccionadasParaImportar.has(102)).toBe(false);
+      expect(component.todasCandidatasSeleccionadas).toBe(true);
+
+      // Incluso si se fuerza el ID con NC previa en el Set, confirmarImportacionPrestaciones debe ignorarla
+      component.prestacionesSeleccionadasParaImportar.clear();
+      component.prestacionesSeleccionadasParaImportar.add(102);
+      component.confirmarImportacionPrestaciones();
+      expect(component.prestaciones.some(p => p.id === 102)).toBe(false);
+      expect(component.modificadosSinGuardar.has(102)).toBe(false);
+      expect(component.errorBusquedaImportacion).toContain('Nota de Crédito');
+
+      // Importar la disponible funciona normalmente
+      component.prestacionesSeleccionadasParaImportar.add(101);
+      component.confirmarImportacionPrestaciones();
+      expect(component.prestaciones.some(p => p.id === 101)).toBe(true);
+      expect(component.prestaciones.some(p => p.id === 102)).toBe(false);
+    });
+
+    it('debería precargar los datos de la factura sugerida, ubicar primera y destacar la prestación encontrada', () => {
+      const prestacionesOtraFactura = [
+        {
+          id: 500,
+          paciente: 'ALVAREZ ANA',
+          medico: 'DR. LOPEZ',
+          codigo: '420102',
+          descripcion: 'CONSULTA GUARDIA',
+          cantidad: 1,
+          fecha: '2026-03-09',
+          totalNeto: 8000,
+          total: 9680
+        },
+        {
+          id: 502,
+          paciente: 'BENITEZ CARLOS',
+          medico: 'DR. RUIZ',
+          codigo: '220202',
+          descripcion: 'MONITOREO',
+          cantidad: 1,
+          fecha: '2026-03-11',
+          totalNeto: 15000,
+          total: 18150
+        },
+        {
+          id: 501,
+          paciente: 'GOMEZ, GLORIA EULALIA',
+          medico: 'DR. GOMEZ',
+          codigo: '18.01.06',
+          descripcion: 'ECOGRAFIA MAMARIA',
+          cantidad: 1,
+          fecha: '2026-06-23',
+          totalNeto: 11277,
+          total: 13645.18
+        }
+      ];
+      const buscarSpy = vi.fn().mockReturnValue(of({ prestaciones: prestacionesOtraFactura }));
+      auditoriaServiceSpy.buscarPrestaciones = buscarSpy;
+
+      component.busquedaForm.patchValue({
+        tipo: 'FCE',
+        letra: 'A',
+        puntoVenta: '31',
+        numero: '1988'
+      });
+      component.filasHistorialComprobantes = [{ nivel: 0, idGrupo: 200, idEstado: 1 } as any];
+
+      const itemConciliacion: any = {
+        idTemporal: 'tmp-1',
+        estado: 'NO_ENCONTRADO',
+        socio: '49152960/00',
+        paciente: 'GOMEZ, GLORIA EULALIA',
+        fecha: '2026-06-23',
+        codigo: '18.01.06',
+        facturado: 0,
+        debitado: 13645.18,
+        motivoOriginal: 'Motivo',
+        motivoHomologado: 'Motivo',
+        comprobanteSugerido: 'FCE A 0031-00001885',
+        idPrestacionSugerida: 501
+      };
+
+      component.aplicarSugerenciaOtraFactura(itemConciliacion);
+      fixture.detectChanges();
+
+      expect(component.modalImportarPrestacionesVisible).toBe(true);
+      expect(component.importarFacturaForm.getRawValue()).toEqual({
+        tipo: 'FCE',
+        letra: 'A',
+        puntoVenta: '31',
+        numero: '1885'
+      });
+      expect(component.errorBusquedaImportacion).toBe('');
+      expect(buscarSpy).toHaveBeenCalledWith({
+        tipo: 'FCE',
+        letra: 'A',
+        puntoVenta: 31,
+        numero: 1885
+      });
+      expect(component.prestacionesCandidatasFiltradas.length).toBe(3);
+      // La prestación encontrada debe quedar primera arriba de todo
+      expect(component.prestacionesCandidatasFiltradas[0].id).toBe(501);
+      expect(component.esPrestacionSugeridaImportar(component.prestacionesCandidatasFiltradas[0])).toBe(true);
+      expect(component.esPrestacionSugeridaImportar(component.prestacionesCandidatasFiltradas[1])).toBe(false);
+      expect(component.prestacionSugeridaEnModal?.id).toBe(501);
+      expect(component.facturaCandidataInfo).toBe('FCE A0031-00001885');
+
+      // Debe permanecer destacada y en primer lugar incluso al ordenar por columna
+      component.ordenarModal('paciente');
+      expect(component.prestacionesCandidatasFiltradas[0].id).toBe(501);
+
+      // Verificación visual en DOM: banner, fila destacada y badge
+      const hostEl = fixture.nativeElement as HTMLElement;
+      expect(hostEl.querySelector('.banner-prestacion-encontrada')?.textContent).toContain('Prestación encontrada');
+      const primeraFila = hostEl.querySelector('.tabla-importar tbody tr');
+      expect(primeraFila?.classList.contains('fila-sugerida-encontrada')).toBe(true);
+      expect(primeraFila?.querySelector('.badge-prestacion-encontrada')?.textContent).toContain('Prestación encontrada');
+
+      component.cerrarModalImportarPrestaciones();
+      expect(component.itemConciliacionEnEspera).toBeNull();
+      expect(component.idPrestacionSugeridaImportar).toBeNull();
+    });
+
+    it('no debería buscar la factura sugerida si el trámite está finalizado', () => {
+      const buscarSpy = vi.fn().mockReturnValue(of({ prestaciones: [] }));
+      auditoriaServiceSpy.buscarPrestaciones = buscarSpy;
+      component.mostrarAlerta = vi.fn();
+      component.filasHistorialComprobantes = [{ nivel: 0, idGrupo: 200, idEstado: 2 } as any];
+
+      component.aplicarSugerenciaOtraFactura({
+        idTemporal: 'tmp-2',
+        estado: 'NO_ENCONTRADO',
+        socio: '12345',
+        paciente: 'PEREZ JUAN',
+        fecha: '2026-03-10',
+        codigo: '420101',
+        facturado: 12100,
+        debitado: 12100,
+        motivoOriginal: 'Motivo',
+        motivoHomologado: 'Motivo',
+        comprobanteSugerido: 'FC B 0002-00000980'
+      } as any);
+
+      expect(component.modalImportarPrestacionesVisible).toBe(false);
+      expect(buscarSpy).not.toHaveBeenCalled();
+      expect(component.itemConciliacionEnEspera).toBeNull();
+    });
+  });
+
+  describe('Anulación errónea en Modal Ver Historial', () => {
+    it('debería habilitar el botón "Anulación errónea" solo para rol OPERADOR y solo en documentos ANULADO (no ANULADOR ni RC)', () => {
+      const filaAnulado = { tipoDocumento: 'FC', letra: 'A', puntoVenta: 30, numero: 2153, anulado: true, anulador: false };
+      const filaAnulador = { tipoDocumento: 'NCE', letra: 'A', puntoVenta: 30, numero: 1100, anulado: false, anulador: true };
+      const filaActivo = { tipoDocumento: 'FC', letra: 'A', puntoVenta: 30, numero: 2154, anulado: false, anulador: false };
+      const filaRecibo = { tipoDocumento: 'RC', letra: '', puntoVenta: null, numero: 7981482, anulado: true, anulador: false };
+
+      authServiceSpy.obtenerRol.mockReturnValue('OPERADOR');
+      expect(component.puedeReportarAnulacionErronea(filaAnulado)).toBe(true);
+      expect(component.puedeReportarAnulacionErronea(filaAnulador)).toBe(false);
+      expect(component.puedeReportarAnulacionErronea(filaActivo)).toBe(false);
+      expect(component.puedeReportarAnulacionErronea(filaRecibo)).toBe(false);
+
+      // Otros perfiles no deben ver el botón
+      for (const rol of ['ADMIN', 'OPERADOR_CONTADURIA', 'GERENTE_DEBITOS', 'TESORERIA', 'AUDITOR']) {
+        authServiceSpy.obtenerRol.mockReturnValue(rol);
+        expect(component.puedeReportarAnulacionErronea(filaAnulado)).toBe(false);
+      }
+    });
+
+    it('debería exigir motivo obligatorio y enviar/cancelar solicitud de anulación errónea', () => {
+      authServiceSpy.obtenerRol.mockReturnValue('OPERADOR');
+      const alertaSpy = vi.spyOn(component, 'mostrarAlerta').mockImplementation(() => {});
+      const filaAnulado: any = {
+        tipoDocumento: 'FC',
+        letra: 'A',
+        puntoVenta: 30,
+        numero: 2153,
+        montoNeto: 50000,
+        fechaDocumento: '2026-07-01',
+        anulado: true,
+        anulador: false
+      };
+
+      component.abrirModalSolicitarReversion(filaAnulado);
+      expect(component.modalSolicitudReversionVisible).toBe(true);
+
+      // Sin motivo: no debe llamar al servicio
+      component.motivoSolicitudReversion = '   ';
+      component.confirmarSolicitudReversion();
+      expect(notificacionServiceSpy.solicitarReversionAnulacion).not.toHaveBeenCalled();
+      expect(alertaSpy).toHaveBeenCalled();
+
+      // Con motivo: envía solicitud y marca pendiente
+      component.motivoSolicitudReversion = 'El comprobante sigue vigente en Gestión';
+      component.confirmarSolicitudReversion();
+      expect(notificacionServiceSpy.solicitarReversionAnulacion).toHaveBeenCalledWith(
+        { tipoDoc: 'FC', letraDoc: 'A', puntoVenta: 30, numero: 2153 },
+        'El comprobante sigue vigente en Gestión'
+      );
+      expect(component.esSolicitudReversionEnviada(filaAnulado)).toBe(true);
+      expect(component.modalSolicitudReversionVisible).toBe(false);
+
+      // Cancelar solicitud enviada
+      component.abrirModalCancelarSolicitudReversion(filaAnulado);
+      expect(component.modalConfirmarCancelacionReversionVisible).toBe(true);
+      component.confirmarCancelarSolicitudReversion();
+      expect(notificacionServiceSpy.cancelarSolicitudReversionAnulacion).toHaveBeenCalledWith(
+        { tipoDoc: 'FC', letraDoc: 'A', puntoVenta: 30, numero: 2153 }
+      );
+      expect(component.esSolicitudReversionEnviada(filaAnulado)).toBe(false);
+    });
+  });
+
+  describe('Modal de Comparación desde Hover en botón Vincular', () => {
+    it('debería abrir la modal de comparación, calcular coincidencias/diferencias y detectar alertas preventivas', () => {
+      const cand1: any = {
+        idAmbLiquidado: 901,
+        fecha: '2026-09-25',
+        codigo: '420102',
+        descripcion: 'CONSULTA GUARDIA',
+        paciente: 'PEREZ JUAN',
+        carnet: '0123456-00',
+        medico: 'ALVES DANTAS ANDERSON CESAR',
+        efector: 'GUARDIA CENTRAL',
+        totalFacturado: 28223.92,
+        totalNeto: 28223.92,
+        coincideImporte: true,
+        coincideMedico: false,
+        coincideCodigo: false,
+        pacienteDistinto: true,
+        score: 70
+      };
+      const item: any = {
+        idTemporal: 'ITEM-1',
+        estado: 'NO_ENCONTRADO',
+        socio: '123456/00',
+        paciente: 'TRIGO LEILA YANELLA',
+        fecha: '2026-09-27',
+        codigo: '42010102',
+        descripcion: 'CONSULTA DE GUARDIA',
+        medico: 'OTRO MEDICO',
+        facturado: 28223.92,
+        debitado: 28223.92,
+        motivoOriginal: '2 - Falta autorización',
+        motivoHomologado: '',
+        comentarios: 'Sin orden adjunta',
+        candidataRecomendada: cand1,
+        candidatasMismaFactura: [cand1]
+      };
+      const itemYaMatcheado: any = {
+        idTemporal: 'ITEM-2',
+        idAmbLiquidado: 901,
+        estado: 'MATCH_EXACTO',
+        paciente: 'OTRO DEBITO',
+        codigo: '420102',
+        debitado: 15000
+      };
+
+      component.prestaciones = [
+        {
+          id: 901,
+          paciente: 'PEREZ JUAN',
+          carnet: '0123456-00',
+          fecha: '2026-09-25',
+          codigo: '420102',
+          descripcion: 'CONSULTA GUARDIA',
+          medico: 'ALVES DANTAS ANDERSON CESAR',
+          efector: 'GUARDIA CENTRAL',
+          total: 28223.92,
+          totalNeto: 28223.92,
+          ncTipo: 'NC',
+          ncLetra: 'A',
+          ncPtoVenta: 31,
+          ncNumero: 777
+        } as any
+      ];
+      component.resumenConciliacion = {
+        nombreArchivo: '782 31-1956.pdf',
+        codigoCobertura: '782',
+        nombreCobertura: 'MEDICINA PREPAGA HOMINIS S.A.',
+        facturaDetectada: 'FCE A 0031-00001956',
+        totalFilasArchivo: 2,
+        totalDebitadoArchivo: 43223.92,
+        cantidadMatcheadas: 1,
+        montoMatcheado: 15000,
+        cantidadPendientes: 1,
+        montoPendiente: 28223.92,
+        items: [item, itemYaMatcheado]
+      };
+
+      component.abrirModalComparacionVincular(item, cand1);
+
+      expect(component.modalComparacionVincularVisible).toBe(true);
+      expect(component.candidataActualComparacion?.idAmbLiquidado).toBe(901);
+      expect(component.esCandidataRecomendadaActualComparacion()).toBe(true);
+
+      const filas = component.getComparacionCamposVincular();
+      expect(filas.length).toBe(8);
+      const filaFecha = filas.find(f => f.campo === 'Fecha');
+      expect(filaFecha?.estado).toBe('diff');
+      expect(filaFecha?.detalleEstado).toContain('2 días');
+      const filaCodigo = filas.find(f => f.campo === 'Código');
+      expect(filaCodigo?.estado).toBe('diff');
+      const filaFac = filas.find(f => f.campo === 'Facturado');
+      expect(filaFac?.estado).toBe('match');
+      const filaDeb = filas.find(f => f.campo === 'Debitado');
+      expect(filaDeb?.etiquetaEstado).toContain('100%');
+
+      const alertas = component.getAlertasComparacionVincular();
+      expect(alertas.length).toBe(3);
+      expect(alertas.some(a => a.titulo.includes('Paciente distinto'))).toBe(true);
+      expect(alertas.some(a => a.titulo.includes('Nota de Crédito previa'))).toBe(true);
+      expect(alertas.some(a => a.titulo.includes('ya vinculada'))).toBe(true);
+
+      // En el encabezado del modal no deben renderizarse badges de discrepancia/coincidencia
+      component.cdr.detectChanges();
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      const headerEl = el.querySelector('.modal-header-comparacion') as HTMLElement;
+      expect(headerEl).toBeTruthy();
+      expect(headerEl.querySelector('.badge-comp-header')).toBeNull();
+      expect(headerEl.textContent).not.toContain('Discrepancia de fecha');
+      expect(headerEl.textContent).not.toContain('Otro paciente');
+
+      cand1.pacienteDistinto = false;
+      component.cdr.detectChanges();
+      fixture.detectChanges();
+      expect(headerEl.querySelector('.badge-comp-header')).toBeNull();
+      expect(headerEl.textContent).not.toContain('Discrepancia de fecha');
+
+      // Verifica estructura limpia de equivalencia, footer unificado y etiqueta de exceso en Debitado
+      const equivBox = el.querySelector('.modal-comparacion-box .comparacion-equiv-box');
+      expect(equivBox).toBeTruthy();
+      expect(equivBox?.classList.contains('equivalencia-codigo-optin')).toBe(false);
+      const footerEl = el.querySelector('.modal-footer-comparacion');
+      expect(footerEl?.querySelector('.footer-opciones-secundarias')).toBeTruthy();
+      expect(footerEl?.querySelector('.btn-comparacion-confirmar')).toBeTruthy();
+      expect(footerEl?.querySelector('.btn-modal-aceptar')).toBeNull();
+
+      item.debitado = 30000;
+      const filaDebExceso = component.getComparacionCamposVincular().find(f => f.campo === 'Debitado');
+      expect(filaDebExceso?.estado).toBe('warn');
+      expect(filaDebExceso?.etiquetaEstado).toContain('Supera facturado · ');
+      expect(filaDebExceso?.detalleEstado).toContain('% del total');
+    });
+
+    it('debería navegar entre múltiples candidatas y soportar teclado (ArrowRight / Escape)', () => {
+      const cand1: any = { idAmbLiquidado: 101, fecha: '2026-09-27', codigo: '420102', descripcion: 'A', totalFacturado: 1000, totalNeto: 1000, coincideImporte: true, coincideMedico: false, coincideCodigo: false, score: 80 };
+      const cand2: any = { idAmbLiquidado: 102, fecha: '2026-09-28', codigo: '420103', descripcion: 'B', totalFacturado: 2000, totalNeto: 2000, coincideImporte: false, coincideMedico: false, coincideCodigo: false, score: 40 };
+      const item: any = {
+        idTemporal: 'ITEM-1',
+        estado: 'NO_ENCONTRADO',
+        paciente: 'TRIGO',
+        fecha: '2026-09-27',
+        codigo: '42010102',
+        facturado: 1000,
+        debitado: 1000,
+        motivoOriginal: 'Motivo X',
+        motivoHomologado: '',
+        candidataRecomendada: cand1,
+        candidatasMismaFactura: [cand1, cand2]
+      };
+
+      component.abrirModalComparacionVincular(item, cand1);
+      expect(component.indiceCandidataComparacion).toBe(0);
+      expect(component.esCandidataRecomendadaActualComparacion()).toBe(true);
+
+      component.recordarEquivalenciaCodigoComparacion = true;
+      component.onKeydownComparacionVincular(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+      expect(component.indiceCandidataComparacion).toBe(1);
+      expect(component.candidataActualComparacion?.idAmbLiquidado).toBe(102);
+      expect(component.esCandidataRecomendadaActualComparacion()).toBe(false);
+      expect(component.recordarEquivalenciaCodigoComparacion).toBe(false);
+
+      component.navegarCandidataComparacion(-1);
+      expect(component.indiceCandidataComparacion).toBe(0);
+
+      component.onKeydownComparacionVincular(new KeyboardEvent('keydown', { key: 'Escape' }));
+      expect(component.modalComparacionVincularVisible).toBe(false);
+    });
+
+    it('debería vincular, asignar/homologar motivo (propagando a filas iguales sin motivo) y recordar equivalencia de código', () => {
+      auditoriaServiceSpy.homologarMotivo = vi.fn().mockReturnValue(of({ mensaje: 'OK' }));
+      auditoriaServiceSpy.homologarCodigo = vi.fn().mockReturnValue(of({ id: 1 }));
+      vi.spyOn(component, 'mostrarAlerta').mockImplementation(() => {});
+
+      const cand1: any = {
+        idAmbLiquidado: 501,
+        fecha: '2026-09-27',
+        codigo: '420102',
+        descripcion: 'CONSULTA GUARDIA',
+        medico: 'DR TEST',
+        totalFacturado: 28223.92,
+        totalNeto: 28223.92,
+        coincideImporte: true,
+        coincideMedico: false,
+        coincideCodigo: false,
+        score: 80
+      };
+      const item1: any = {
+        idTemporal: 'ITEM-1',
+        estado: 'NO_ENCONTRADO',
+        socio: '123',
+        paciente: 'TRIGO LEILA',
+        fecha: '2026-09-27',
+        codigo: '42010102',
+        descripcion: 'CONSULTA DE GUARDIA',
+        facturado: 28223.92,
+        debitado: 28223.92,
+        motivoOriginal: '14 - Práctica no convenida',
+        motivoHomologado: '',
+        candidataRecomendada: cand1,
+        candidatasMismaFactura: [cand1]
+      };
+      const item2MismoMotivo: any = {
+        idTemporal: 'ITEM-2',
+        estado: 'NO_ENCONTRADO',
+        paciente: 'MENA EDUARDO',
+        codigo: '42010102',
+        debitado: 28223.92,
+        motivoOriginal: '14 - Práctica no convenida',
+        motivoHomologado: ''
+      };
+
+      component.resumenConciliacion = {
+        nombreArchivo: '782 31-1956.pdf',
+        codigoCobertura: '782',
+        nombreCobertura: 'MEDICINA PREPAGA HOMINIS S.A.',
+        facturaDetectada: 'FCE A 0031-00001956',
+        totalFilasArchivo: 2,
+        totalDebitadoArchivo: 56447.84,
+        cantidadMatcheadas: 0,
+        montoMatcheado: 0,
+        cantidadPendientes: 2,
+        montoPendiente: 56447.84,
+        items: [item1, item2MismoMotivo]
+      };
+
+      component.abrirModalComparacionVincular(item1, cand1);
+      component.motivoComparacionSeleccionado = 'Prestación sin convenio';
+      component.recordarHomologacionMotivoComparacion = true;
+      component.recordarEquivalenciaCodigoComparacion = true;
+
+      expect(component.puedeRecordarHomologacionMotivoComparacion()).toBe(true);
+
+      component.confirmarVinculacionDesdeComparacion();
+
+      expect(item1.estado).toBe('MATCH_EXACTO');
+      expect(item1.idAmbLiquidado).toBe(501);
+      expect(item1.motivoHomologado).toBe('Prestación sin convenio');
+      expect(item2MismoMotivo.motivoHomologado).toBe('Prestación sin convenio');
+      expect(component.resumenConciliacion.cantidadMatcheadas).toBe(1);
+      expect(component.resumenConciliacion.cantidadPendientes).toBe(1);
+      expect(auditoriaServiceSpy.homologarMotivo).toHaveBeenCalledWith('782', '14 - Práctica no convenida', 'Prestación sin convenio');
+      expect(auditoriaServiceSpy.homologarCodigo).toHaveBeenCalledWith({
+        codigoCobertura: '782',
+        codigoInstitucion: '42010102',
+        codigoInterno: '420102',
+        descripcionInstitucion: 'CONSULTA DE GUARDIA',
+        descripcionInterna: 'CONSULTA GUARDIA'
+      });
+      expect(component.modalComparacionVincularVisible).toBe(false);
+    });
+
+    it('debería redirigir limpiamente a las acciones alternativas desde la modal de comparación', () => {
+      const cand1: any = { idAmbLiquidado: 601, fecha: '2026-09-27', codigo: '420102', descripcion: 'A', totalFacturado: 1000, totalNeto: 1000, coincideImporte: true, coincideMedico: false, coincideCodigo: false, score: 80 };
+      const item: any = {
+        idTemporal: 'ITEM-1',
+        estado: 'NO_ENCONTRADO',
+        paciente: 'DECARIA',
+        fecha: '2026-08-27',
+        codigo: '110219',
+        debitado: 1000,
+        comprobanteSugerido: 'FCE A 0031-00001900',
+        candidataRecomendada: cand1,
+        candidatasMismaFactura: [cand1]
+      };
+
+      const spySug = vi.spyOn(component, 'abrirModalSugerenciasMismaFactura').mockImplementation(() => {});
+      const spyBuscar = vi.spyOn(component, 'abrirModalBuscarEnFacturaActual').mockImplementation(() => {});
+      const spyOtra = vi.spyOn(component, 'aplicarSugerenciaOtraFactura').mockImplementation(() => {});
+      const spyExt = vi.spyOn(component, 'cargarSeleccionadasComoExternas').mockImplementation(() => {});
+
+      component.abrirModalComparacionVincular(item, cand1);
+      component.abrirSugerenciasDesdeComparacion();
+      expect(component.modalComparacionVincularVisible).toBe(false);
+      expect(spySug).toHaveBeenCalledWith(item);
+
+      component.abrirModalComparacionVincular(item, cand1);
+      component.abrirBuscarFacturaActualDesdeComparacion();
+      expect(component.modalComparacionVincularVisible).toBe(false);
+      expect(spyBuscar).toHaveBeenCalledWith(item);
+
+      component.abrirModalComparacionVincular(item, cand1);
+      component.detectarEnOtraFacturaDesdeComparacion();
+      expect(component.modalComparacionVincularVisible).toBe(false);
+      expect(spyOtra).toHaveBeenCalledWith(item);
+
+      component.abrirModalComparacionVincular(item, cand1);
+      component.cargarComoExternaDesdeComparacion();
+      expect(component.modalComparacionVincularVisible).toBe(false);
+      expect(component.itemsConciliacionSeleccionados.has('ITEM-1')).toBe(true);
+      expect(spyExt).toHaveBeenCalled();
+    });
+
+    it('debería permitir selección múltiple en Sugerencias con suma exacta (DENUS 139901) y generar MATCH_PRORRATEO', () => {
+      const cand1: any = { idAmbLiquidado: 32662596, fecha: '2026-09-14', codigo: '139901', descripcion: 'MOD.CIRUGIA PLASTICA I URGENCIA', medico: 'GOMEZ TORRES', totalFacturado: 148756.31, totalNeto: 148756.31, coincideImporte: false, coincideMedico: false, coincideCodigo: true, score: 60 };
+      const cand2: any = { idAmbLiquidado: 32662593, fecha: '2026-09-14', codigo: '139901', descripcion: 'MOD.CIRUGIA PLASTICA I URGENCIA', medico: 'GOMEZ TORRES', totalFacturado: 297512.61, totalNeto: 297512.61, coincideImporte: false, coincideMedico: false, coincideCodigo: true, score: 60 };
+      const item: any = {
+        idTemporal: 'ITEM-38',
+        estado: 'NO_ENCONTRADO',
+        paciente: 'DENUS, MATEO FRANCISCO',
+        fecha: '2026-09-04',
+        codigo: '139901',
+        descripcion: 'Modulo Cirugia Plastica I',
+        facturado: 0,
+        debitado: 446268.92,
+        motivoHomologado: 'Sin motivo',
+        comentarios: 'Motivo de prueba',
+        candidataRecomendada: cand1,
+        candidatasMismaFactura: [cand1, cand2]
+      };
+
+      component.resumenConciliacion = {
+        nombreArchivo: '810 31-1978.pdf',
+        codigoCobertura: '810',
+        nombreCobertura: 'PREMEDIC',
+        facturaDetectada: 'FCE A 0031-00001978',
+        totalFilasArchivo: 1,
+        cantidadSinDebitoOmitidas: 0,
+        totalDebitadoArchivo: 446268.92,
+        cantidadMatcheadas: 0,
+        montoMatcheado: 0,
+        cantidadPendientes: 1,
+        montoPendiente: 446268.92,
+        items: [item]
+      };
+      component.prestaciones = [
+        { id: 32662596, paciente: 'DENUS', codigo: '139901', total: 148756.31, importeDebitado: 0, debitoAceptado: '', motivoDebito: '', comentariosDebito: '' } as unknown as Prestacion,
+        { id: 32662593, paciente: 'DENUS', codigo: '139901', total: 297512.61, importeDebito: 0, importeDebitado: 0, debitoAceptado: '', motivoDebito: '', comentariosDebito: '' } as unknown as Prestacion
+      ];
+
+      component.abrirModalSugerenciasMismaFactura(item);
+      expect(component.candidatasMismaFacturaSeleccionadas.length).toBe(1);
+
+      component.toggleCandidataLocal(cand2);
+      expect(component.candidatasMismaFacturaSeleccionadas.length).toBe(2);
+      expect(component.importesProrrateoSugerencias[32662596]).toBe(148756.31);
+      expect(component.importesProrrateoSugerencias[32662593]).toBe(297512.61);
+
+      const resModal = component.getResumenProrrateoModal('sugerencias');
+      expect(resModal?.sumaFacturada).toBe(446268.92);
+      expect(resModal?.totalAAplicar).toBe(446268.92);
+      expect(resModal?.diferenciaVsDebitado).toBe(0);
+
+      component.confirmarVinculacionMismaFactura();
+      expect(item.estado).toBe('MATCH_PRORRATEO');
+      expect(item.prorrateoItems?.length).toBe(2);
+      expect(component.resumenConciliacion.cantidadMatcheadas).toBe(1);
+      expect(component.resumenConciliacion.cantidadPendientes).toBe(0);
+
+      component.aplicarMatchesAGrilla();
+      expect(component.prestaciones[0].importeDebitado).toBe(148756.31);
+      expect(component.prestaciones[1].importeDebitado).toBe(297512.61);
+      expect(component.prestaciones[0].debitoAceptado).toBe('SI');
+      expect(component.prestaciones[1].debitoAceptado).toBe('SI');
+    });
+
+    it('debería renderizar el modal de sugerencias en misma factura con estructura enterprise sin emojis, barra unificada y equivalencia de código', () => {
+      const cand: any = {
+        idAmbLiquidado: 9901,
+        fecha: '2026-09-07',
+        codigo: '340201',
+        descripcion: 'ESTUDIO DE REFERENCIA',
+        medico: 'DR. PEREZ',
+        totalFacturado: 7595.11,
+        totalNeto: 7595.11,
+        coincideImporte: false,
+        coincideMedico: true,
+        coincideCodigo: false,
+        score: 80
+      };
+      const item: any = {
+        idTemporal: 'ITEM-SUG-UI',
+        estado: 'NO_ENCONTRADO',
+        paciente: 'ESCALANTE, FELIPE JOAQUIN',
+        fecha: '2026-09-07',
+        codigo: '009999',
+        descripcion: 'PRACTICA DE ARCHIVO',
+        facturado: 0,
+        debitado: 688.64,
+        motivoHomologado: 'Diferencia de aranceles',
+        candidataRecomendada: cand,
+        candidatasMismaFactura: [cand]
+      };
+      component.resumenConciliacion = {
+        nombreArchivo: '810 31-1976.pdf',
+        codigoCobertura: '810',
+        nombreCobertura: 'PREMEDIC',
+        facturaDetectada: 'FCE A 0031-00001976',
+        totalFilasArchivo: 1,
+        cantidadSinDebitoOmitidas: 0,
+        totalDebitadoArchivo: 688.64,
+        cantidadMatcheadas: 0,
+        montoMatcheado: 0,
+        cantidadPendientes: 1,
+        montoPendiente: 688.64,
+        items: [item]
+      };
+
+      component.abrirModalSugerenciasMismaFactura(item);
+      component.cdr.detectChanges();
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+      const modalSug = el.querySelector('.modal-sugerencias-box') as HTMLElement;
+      expect(modalSug).not.toBeNull();
+      expect(modalSug.querySelector('.modal-header-sugerencias .sugerencias-header-eyebrow')?.textContent).toContain('MISMA FACTURA');
+      expect(modalSug.querySelector('.modal-header-sugerencias h3')?.textContent?.trim()).toBe('Vincular débito a prestación');
+      expect(modalSug.querySelector('.modal-header-sugerencias .btn-cerrar-sugerencias')).not.toBeNull();
+      expect(modalSug.querySelector('.sugerencias-referencia-bar')?.textContent).toContain('ESCALANTE, FELIPE JOAQUIN');
+      expect(modalSug.querySelector('.resumen-prorrateo-unificado .pill-alerta-compacta')?.textContent).toContain('Débito parcial');
+      expect(modalSug.querySelector('.sugerencias-equiv-box .equiv-code-origen')?.textContent?.trim()).toBe('009999');
+      expect(modalSug.querySelector('.sugerencias-equiv-box .equiv-code-destino')?.textContent?.trim()).toBe('340201');
+      expect(modalSug.textContent || '').not.toMatch(/[🔗📋🔍📂➕⚠️]/);
+    });
+
+    it('debería filtrar por código y descripción y ordenar columnas en 3 estados en el modal de sugerencias de misma factura', () => {
+      const cand1: any = {
+        idAmbLiquidado: 101,
+        fecha: '2026-09-25',
+        codigo: 'MAAB20',
+        descripcion: 'CATETER INTRAVENOSO 20G',
+        medico: 'ZAMORA, ANA',
+        totalFacturado: 2376.19,
+        totalNeto: 2376.19,
+        coincideImporte: false,
+        coincideMedico: true,
+        coincideCodigo: false,
+        score: 70
+      };
+      const cand2: any = {
+        idAmbLiquidado: 102,
+        fecha: '2026-09-20',
+        codigo: '420101',
+        descripcion: 'CONSULTA GUARDIA',
+        medico: 'ALONSO, JUAN',
+        totalFacturado: 28213.35,
+        totalNeto: 28213.35,
+        coincideImporte: true,
+        coincideMedico: false,
+        coincideCodigo: false,
+        score: 90
+      };
+      const cand3: any = {
+        idAmbLiquidado: 103,
+        fecha: '2026-09-22',
+        codigo: 'ACNTMS',
+        descripcion: 'CONECTOR MICROCLAVE',
+        medico: 'BERNAL, LUIS',
+        totalFacturado: 4074.18,
+        totalNeto: 4074.18,
+        coincideImporte: false,
+        coincideMedico: false,
+        coincideCodigo: true,
+        score: 60
+      };
+      const item: any = {
+        idTemporal: 'ITEM-SUG-SORT',
+        estado: 'NO_ENCONTRADO',
+        paciente: 'CORIA, CAMILA',
+        fecha: '2026-09-24',
+        codigo: '7022',
+        debitado: 28213.35,
+        motivoHomologado: '',
+        candidataRecomendada: cand1,
+        candidatasMismaFactura: [cand1, cand2, cand3]
+      };
+      component.resumenConciliacion = {
+        nombreArchivo: 'test.pdf',
+        codigoCobertura: '810',
+        nombreCobertura: 'PREMEDIC',
+        facturaDetectada: 'FCE A 0031-00001978',
+        totalFilasArchivo: 1,
+        cantidadSinDebitoOmitidas: 0,
+        totalDebitadoArchivo: 28213.35,
+        cantidadMatcheadas: 0,
+        montoMatcheado: 0,
+        cantidadPendientes: 1,
+        montoPendiente: 28213.35,
+        items: [item]
+      };
+
+      component.abrirModalSugerenciasMismaFactura(item);
+      component.cdr.detectChanges();
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+      const modalSug = el.querySelector('.modal-sugerencias-box') as HTMLElement;
+      const headers = Array.from(modalSug.querySelectorAll('thead th.sortable-col')) as HTMLElement[];
+      expect(headers.length).toBe(6);
+
+      // Ordenar por Total Facturado (índice 4): asc -> desc -> limpiar (3er clic)
+      headers[4].click();
+      fixture.detectChanges();
+      expect(component.columnaOrdenSugerencias).toBe('totalFacturado');
+      expect(component.direccionOrdenSugerencias).toBe('asc');
+      expect(component.getCandidatasSugerenciasVisibles().map(c => c.idAmbLiquidado)).toEqual([101, 103, 102]);
+
+      headers[4].click();
+      fixture.detectChanges();
+      expect(component.direccionOrdenSugerencias).toBe('desc');
+      expect(component.getCandidatasSugerenciasVisibles().map(c => c.idAmbLiquidado)).toEqual([102, 103, 101]);
+
+      headers[4].click();
+      fixture.detectChanges();
+      expect(component.columnaOrdenSugerencias).toBe('');
+      expect(component.getCandidatasSugerenciasVisibles().map(c => c.idAmbLiquidado)).toEqual([101, 102, 103]);
+
+      // Ordenar por Código asc
+      headers[1].click();
+      fixture.detectChanges();
+      expect(component.getCandidatasSugerenciasVisibles().map(c => c.codigo)).toEqual(['420101', 'ACNTMS', 'MAAB20']);
+
+      // Filtrar por código de prestación
+      component.filtroSugerenciasCodigo = 'acn';
+      component.onCambioFiltroSugerencias();
+      fixture.detectChanges();
+      expect(component.getCandidatasSugerenciasVisibles().map(c => c.idAmbLiquidado)).toEqual([103]);
+      expect(modalSug.querySelectorAll('tbody tr').length).toBe(1);
+
+      // Filtrar por descripción (sin acentos/mayúsculas) combinando o limpiando
+      component.filtroSugerenciasCodigo = '';
+      component.filtroSugerenciasDescripcion = 'guardia';
+      component.onCambioFiltroSugerencias();
+      fixture.detectChanges();
+      expect(component.getCandidatasSugerenciasVisibles().map(c => c.idAmbLiquidado)).toEqual([102]);
+
+      // Filtro sin resultados muestra fila vacía y limpiar filtros restaura todo
+      component.filtroSugerenciasDescripcion = 'INEXISTENTE';
+      component.onCambioFiltroSugerencias();
+      fixture.detectChanges();
+      expect(modalSug.querySelector('.fila-vacia-filtro-sug')).not.toBeNull();
+
+      component.limpiarFiltrosSugerenciasMismaFactura();
+      fixture.detectChanges();
+      expect(component.getCandidatasSugerenciasVisibles().length).toBe(3);
+    });
+
+    it('debería permitir selección múltiple en Buscar en esta factura con prorrateo proporcional, edición manual y alerta no bloqueante', () => {
+      const p1 = { id: 801, paciente: 'LOPEZ, ANA', carnet: '123', fecha: '2026-09-10', codigo: '420101', descripcion: 'CONSULTA A', medico: 'DR A', efector: 'DR A', total: 200, totalNeto: 200, importeDebitado: 0, debitoAceptado: '' } as unknown as Prestacion;
+      const p2 = { id: 802, paciente: 'LOPEZ, ANA', carnet: '123', fecha: '2026-09-10', codigo: '420102', descripcion: 'CONSULTA B', medico: 'DR B', efector: 'DR B', total: 400, totalNeto: 400, importeDebitado: 0, debitoAceptado: '' } as unknown as Prestacion;
+      component.prestaciones = [p1, p2];
+
+      const item: any = {
+        idTemporal: 'ITEM-99',
+        estado: 'NO_ENCONTRADO',
+        paciente: 'LOPEZ, ANA',
+        fecha: '2026-09-10',
+        codigo: '420101',
+        descripcion: 'Consulta',
+        facturado: 0,
+        debitado: 300,
+        motivoHomologado: 'Diferencia de aranceles',
+        comentarios: 'Parcial'
+      };
+      component.resumenConciliacion = {
+        nombreArchivo: 'test.pdf',
+        codigoCobertura: '810',
+        nombreCobertura: 'PREMEDIC',
+        facturaDetectada: 'FCE A 0031-00001978',
+        totalFilasArchivo: 1,
+        cantidadSinDebitoOmitidas: 0,
+        totalDebitadoArchivo: 300,
+        cantidadMatcheadas: 0,
+        montoMatcheado: 0,
+        cantidadPendientes: 1,
+        montoPendiente: 300,
+        items: [item]
+      };
+
+      component.abrirModalBuscarEnFacturaActual(item);
+      const candP1 = component.candidatasFacturaActual.find(c => c.id === 801)!;
+      const candP2 = component.candidatasFacturaActual.find(c => c.id === 802)!;
+
+      // p1 ya queda preseleccionada porque su score > 0; sumamos p2
+      if (!component.isCandidataFacturaActualSeleccionada(candP1)) {
+        component.toggleCandidataFacturaActual(candP1);
+      }
+      component.toggleCandidataFacturaActual(candP2);
+
+      expect(component.candidatasFacturaActualSeleccionadas.length).toBe(2);
+      expect(component.importesProrrateoFacturaActual[801]).toBe(100);
+      expect(component.importesProrrateoFacturaActual[802]).toBe(200);
+
+      // Edición manual con diferencia frente al débito del archivo -> alerta no bloqueante pero permite confirmar
+      component.onImporteProrrateoFacturaActualChange(candP1, 150);
+      expect(component.prorrateoEditadoManualFacturaActual).toBe(true);
+      const resEditado = component.getResumenProrrateoModal('facturaActual');
+      expect(resEditado?.totalAAplicar).toBe(350);
+      expect(resEditado?.diferenciaVsDebitado).toBe(50);
+      expect(resEditado?.alertaTotalAplicado).toContain('difiere');
+      expect(resEditado?.alertaFacturado).toContain('Débito parcial');
+
+      // Confirmar igualmente y verificar aplicación a grilla
+      component.confirmarVinculacionFacturaActual();
+      expect(component.modalBuscarEnFacturaActualVisible).toBe(false);
+      expect(item.estado).toBe('MATCH_PRORRATEO');
+      expect(item.prorrateoItems?.map((x: any) => x.importeDebitado)).toEqual([150, 200]);
+
+      component.aplicarMatchesAGrilla();
+      expect(component.prestaciones[0].importeDebitado).toBe(150);
+      expect(component.prestaciones[1].importeDebitado).toBe(200);
+    });
+
+    it('debería permitir reelegir manualmente otra prestación libre en un ítem ya matcheado bloqueando prestaciones con otro débito', () => {
+      const pActual = { id: 901, paciente: 'PEREZ, JUAN', carnet: '111', fecha: '2026-09-10', codigo: '420101', descripcion: 'CONSULTA A', medico: 'DR A', efector: 'DR A', total: 1000, totalNeto: 1000, importeDebitado: 0, debitoAceptado: '' } as unknown as Prestacion;
+      const pLibre = { id: 902, paciente: 'PEREZ, JUAN', carnet: '111', fecha: '2026-09-11', codigo: '420101', descripcion: 'CONSULTA B', medico: 'DR B', efector: 'DR B', total: 1000, totalNeto: 1000, importeDebitado: 0, debitoAceptado: '' } as unknown as Prestacion;
+      const pOtroDebito = { id: 903, paciente: 'PEREZ, JUAN', carnet: '111', fecha: '2026-09-12', codigo: '420101', descripcion: 'CONSULTA C', medico: 'DR C', efector: 'DR C', total: 1000, totalNeto: 1000, importeDebitado: 0, debitoAceptado: '' } as unknown as Prestacion;
+      const pNcPrevia = { id: 904, paciente: 'PEREZ, JUAN', carnet: '111', fecha: '2026-09-13', codigo: '420101', descripcion: 'CONSULTA D', medico: 'DR D', efector: 'DR D', total: 1000, totalNeto: 1000, ncNumero: 555, debitoAceptado: 'SI', importeDebitado: 1000 } as unknown as Prestacion;
+      component.prestaciones = [pActual, pLibre, pOtroDebito, pNcPrevia];
+
+      const item1: any = {
+        idTemporal: 'ITEM-1',
+        idAmbLiquidado: 901,
+        estado: 'MATCH_EXACTO',
+        paciente: 'PEREZ, JUAN',
+        fecha: '2026-09-10',
+        codigo: '420101',
+        descripcion: 'CONSULTA A',
+        descripcionArchivo: 'Consulta Médica Archivo',
+        facturado: 1000,
+        facturadoArchivo: 0,
+        debitado: 1000,
+        motivoHomologado: 'Sin motivo'
+      };
+      const item2: any = {
+        idTemporal: 'ITEM-2',
+        idAmbLiquidado: 903,
+        estado: 'MATCH_EXACTO',
+        paciente: 'PEREZ, JUAN',
+        fecha: '2026-09-12',
+        codigo: '420101',
+        descripcion: 'CONSULTA C',
+        facturado: 1000,
+        debitado: 1000,
+        motivoHomologado: 'Sin motivo'
+      };
+      component.resumenConciliacion = {
+        nombreArchivo: 'test.pdf',
+        codigoCobertura: '810',
+        nombreCobertura: 'PREMEDIC',
+        facturaDetectada: 'FCE A 0031-00001978',
+        totalFilasArchivo: 2,
+        cantidadSinDebitoOmitidas: 0,
+        totalDebitadoArchivo: 2000,
+        cantidadMatcheadas: 2,
+        montoMatcheado: 2000,
+        cantidadPendientes: 0,
+        montoPendiente: 0,
+        items: [item1, item2]
+      };
+
+      component.abrirModalReelegirPrestacion(item1);
+      expect(component.modoReeleccionFacturaActual).toBe(true);
+      expect(component.soloDisponiblesFacturaActual).toBe(true);
+
+      // Con filtro activo: solo muestra la asignada actual (901) y la libre (902), excluye 903 (otro débito) y 904 (NC previa)
+      const visiblesIds = component.getCandidatasFacturaActualFiltradas().map(c => c.id);
+      expect(visiblesIds).toContain(901);
+      expect(visiblesIds).toContain(902);
+      expect(visiblesIds).not.toContain(903);
+      expect(visiblesIds).not.toContain(904);
+
+      // Incluso desactivando el filtro visual, no debe permitir seleccionar 903 en modo reelección
+      component.soloDisponiblesFacturaActual = false;
+      const cand903 = component.candidatasFacturaActual.find(c => c.id === 903)!;
+      component.toggleCandidataFacturaActual(cand903);
+      expect(component.isCandidataFacturaActualSeleccionada(cand903)).toBe(false);
+
+      // Cambiamos 901 -> 902
+      const cand901 = component.candidatasFacturaActual.find(c => c.id === 901)!;
+      const cand902 = component.candidatasFacturaActual.find(c => c.id === 902)!;
+      component.toggleCandidataFacturaActual(cand901);
+      component.toggleCandidataFacturaActual(cand902);
+      component.confirmarVinculacionFacturaActual();
+
+      expect(item1.idAmbLiquidado).toBe(902);
+      expect(item1.estado).toBe('MATCH_EXACTO');
+      expect(item1.descripcion).toBe('CONSULTA B');
+      // Contadores no deben sumarse dos veces al reelegir un ya matcheado
+      expect(component.resumenConciliacion.cantidadMatcheadas).toBe(2);
+      expect(component.resumenConciliacion.cantidadPendientes).toBe(0);
+    });
+
+    it('debería desvincular un ítem matcheado restaurando los datos del archivo y actualizando contadores', () => {
+      const item: any = {
+        idTemporal: 'ITEM-10',
+        idAmbLiquidado: 501,
+        estado: 'MATCH_EXACTO',
+        paciente: 'GOMEZ, LUIS',
+        fecha: '2026-09-05',
+        codigo: '009999',
+        descripcion: 'URGENCIA GUARDIA',
+        descripcionArchivo: 'Urgencia, Recargo por cada Determinación',
+        facturado: 8263.68,
+        facturadoArchivo: 0,
+        debitado: 688.68,
+        motivoHomologado: 'Sin motivo'
+      };
+      component.resumenConciliacion = {
+        nombreArchivo: 'test.pdf',
+        codigoCobertura: '810',
+        nombreCobertura: 'PREMEDIC',
+        facturaDetectada: 'FCE A 0031-00001978',
+        totalFilasArchivo: 1,
+        cantidadSinDebitoOmitidas: 0,
+        totalDebitadoArchivo: 688.68,
+        cantidadMatcheadas: 1,
+        montoMatcheado: 688.68,
+        cantidadPendientes: 0,
+        montoPendiente: 0,
+        items: [item]
+      };
+
+      component.desvincularItemConciliacion(item);
+      expect(item.estado).toBe('NO_ENCONTRADO');
+      expect(item.idAmbLiquidado).toBeUndefined();
+      expect(item.descripcion).toBe('Urgencia, Recargo por cada Determinación');
+      expect(item.facturado).toBe(0);
+      expect(component.resumenConciliacion.cantidadMatcheadas).toBe(0);
+      expect(component.resumenConciliacion.cantidadPendientes).toBe(1);
+    });
+
+    it('debería renderizar columna "Ver detalles" en cada fila y abrir el modal anidado con datos del débito y prestación asignada', () => {
+      const pMatch = { id: 701, paciente: 'ROBLEDO, OSCAR', carnet: '20411718/00', plan: 'P200', fecha: '2026-09-15', codigo: '341010', descripcion: 'T.A.C TORACICA', medico: 'DR IMAGE', efector: 'CENTRO TAC', cantidad: 1, totalNeto: 104981.98, coseguro: 0, total: 104981.98 } as unknown as Prestacion;
+      component.prestaciones = [pMatch];
+
+      const itemMatch: any = {
+        idTemporal: 'ITEM-1',
+        idAmbLiquidado: 701,
+        estado: 'MATCH_EXACTO',
+        socio: '20411718/00',
+        paciente: 'ROBLEDO, OSCAR',
+        fecha: '2026-09-15',
+        codigo: '341010',
+        descripcion: 'T.A.C TORACICA',
+        descripcionArchivo: 'Tomografía de Tórax (Archivo)',
+        facturado: 104981.98,
+        facturadoArchivo: 104981.98,
+        debitado: 104981.98,
+        motivoOriginal: 'FALTA TOKEN',
+        motivoHomologado: 'Falta de autorización/Token',
+        comentarios: 'Observación de auditoría'
+      };
+      const itemPend: any = {
+        idTemporal: 'ITEM-2',
+        estado: 'NO_ENCONTRADO',
+        socio: '999/00',
+        paciente: 'PENDIENTE, ANA',
+        fecha: '2026-09-16',
+        codigo: '000677',
+        descripcion: 'Descartable',
+        facturado: 0,
+        debitado: 500,
+        motivoOriginal: 'SIN AUT',
+        motivoHomologado: ''
+      };
+
+      component.resumenConciliacion = {
+        nombreArchivo: '810 31-1978.pdf',
+        codigoCobertura: '810',
+        nombreCobertura: 'PREMEDIC',
+        facturaDetectada: 'FCE A 0031-00001978',
+        totalFilasArchivo: 2,
+        cantidadSinDebitoOmitidas: 0,
+        totalDebitadoArchivo: 105481.98,
+        cantidadMatcheadas: 1,
+        montoMatcheado: 104981.98,
+        cantidadPendientes: 1,
+        montoPendiente: 500,
+        items: [itemMatch, itemPend]
+      };
+      component.filtroEstadoConciliacion = 'NO_MATCH';
+      component.modalConciliacionVisible = true;
+      component.cdr.detectChanges();
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+      expect(el.querySelector('.th-detalles')).toBeFalsy();
+      expect(el.querySelectorAll('.td-detalles').length).toBe(0);
+
+      component.filtroEstadoConciliacion = 'MATCH';
+      component.cdr.detectChanges();
+      fixture.detectChanges();
+
+      expect(el.querySelector('.th-detalles')?.textContent?.trim()).toBe('Acciones');
+      expect(el.querySelectorAll('.td-detalles .btn-reelegir-match').length).toBe(1);
+      const btnsDetalle = el.querySelectorAll('.td-detalles .btn-ver-detalle-conciliacion');
+      expect(btnsDetalle.length).toBe(1);
+
+      // Abrir detalle sobre fila matcheada
+      component.abrirModalDetalleConciliacion(itemMatch);
+      component.cdr.detectChanges();
+      fixture.detectChanges();
+
+      expect(component.modalDetalleConciliacionVisible).toBe(true);
+      const modalDetalle = el.querySelector('.modal-overlay-detalle-conciliacion');
+      expect(modalDetalle).toBeTruthy();
+      expect(modalDetalle?.querySelector('.detalle-conc-grid-alineado')).toBeTruthy();
+      expect(modalDetalle?.querySelector('.modal-header-conciliacion .btn-cerrar-modal')).toBeTruthy();
+      expect(modalDetalle?.textContent).toContain('Tomografía de Tórax (Archivo)');
+      expect(modalDetalle?.textContent).toContain('T.A.C TORACICA');
+      expect(modalDetalle?.textContent).toContain('CENTRO TAC');
+
+      const asignadas = component.getDetallePrestacionesAsignadas(itemMatch);
+      expect(asignadas.length).toBe(1);
+      expect(asignadas[0].plan).toBe('P200');
+      expect(asignadas[0].porcentajeDebito).toBe(100);
+
+      // Navegar a reelegir desde el modal de detalles
+      component.reelegirDesdeDetalle();
+      expect(component.modalDetalleConciliacionVisible).toBe(false);
+      expect(component.modalBuscarEnFacturaActualVisible).toBe(true);
+      expect(component.modoReeleccionFacturaActual).toBe(true);
+    });
+
+    it('debería permitir editar el motivo homologado inline, propagar a similares y recordar en cobertura', () => {
+      auditoriaServiceSpy.homologarMotivo = vi.fn().mockReturnValue(of({ mensaje: 'OK' }));
+      const it1: any = {
+        idTemporal: 'ITEM-1',
+        estado: 'MATCH_EXACTO',
+        paciente: 'ESCALADA, SAUL',
+        fecha: '2026-09-24',
+        codigo: '000677',
+        debitado: 7726,
+        motivoOriginal: 'TEXTO NUEVO PREMEDIC',
+        motivoHomologado: ''
+      };
+      const it2: any = {
+        idTemporal: 'ITEM-2',
+        estado: 'MATCH_EXACTO',
+        paciente: 'ROMERO, IVAN',
+        fecha: '2026-09-24',
+        codigo: '000677',
+        debitado: 6009.12,
+        motivoOriginal: 'TEXTO NUEVO PREMEDIC',
+        motivoHomologado: ''
+      };
+      const it3: any = {
+        idTemporal: 'ITEM-3',
+        estado: 'MATCH_EXACTO',
+        paciente: 'PAZ, NOELIA',
+        fecha: '2026-09-24',
+        codigo: '009999',
+        debitado: 688.68,
+        motivoOriginal: 'OTRO TEXTO',
+        motivoHomologado: 'Diferencia de aranceles'
+      };
+      component.resumenConciliacion = {
+        nombreArchivo: '810 31-1978.pdf',
+        codigoCobertura: '810',
+        nombreCobertura: 'PREMEDIC',
+        facturaDetectada: 'FCE A 0031-00001978',
+        totalFilasArchivo: 3,
+        cantidadSinDebitoOmitidas: 0,
+        totalDebitadoArchivo: 14423.8,
+        cantidadMatcheadas: 3,
+        montoMatcheado: 14423.8,
+        cantidadPendientes: 0,
+        montoPendiente: 0,
+        items: [it1, it2, it3]
+      };
+
+      expect(component.getCantidadConciliacionSinMotivo()).toBe(2);
+
+      component.iniciarEdicionMotivoInline(it1);
+      expect(component.itemEditandoMotivoConcId).toBe('ITEM-1');
+
+      component.confirmarEdicionMotivoInline(it1, 'Falta de autorización/Token');
+      expect(component.itemEditandoMotivoConcId).toBeNull();
+      expect(it1.motivoHomologado).toBe('Falta de autorización/Token');
+      expect(component.getCantidadConciliacionSinMotivo()).toBe(1);
+      expect(component.getOpcionesMotivoConciliacion()).toContain('Falta de autorización/Token');
+
+      // Banner con opciones de propagación y guardado en cobertura
+      expect(component.propagacionMotivoBanner?.cantidadSimilares).toBe(1);
+      expect(component.propagacionMotivoBanner?.puedeRecordarCobertura).toBe(true);
+
+      component.aplicarPropagacionMotivoDesdeBanner();
+      expect(it2.motivoHomologado).toBe('Falta de autorización/Token');
+      expect(component.getCantidadConciliacionSinMotivo()).toBe(0);
+
+      component.recordarHomologacionDesdeBanner();
+      expect(auditoriaServiceSpy.homologarMotivo).toHaveBeenCalledWith('810', 'TEXTO NUEVO PREMEDIC', 'Falta de autorización/Token');
+    });
+
+    it('debería permitir edición masiva de motivo en seleccionados y edición desde el modal Ver detalles', () => {
+      auditoriaServiceSpy.homologarMotivo = vi.fn().mockReturnValue(of({ mensaje: 'OK' }));
+      const it1: any = {
+        idTemporal: 'ITEM-1',
+        idAmbLiquidado: 101,
+        estado: 'MATCH_EXACTO',
+        paciente: 'PACIENTE UNO',
+        fecha: '2026-09-15',
+        codigo: '341010',
+        debitado: 1000,
+        motivoOriginal: 'SIN AUT PREVIA',
+        motivoHomologado: 'Diferencia de aranceles'
+      };
+      const it2: any = {
+        idTemporal: 'ITEM-2',
+        idAmbLiquidado: 102,
+        estado: 'MATCH_EXACTO',
+        paciente: 'PACIENTE DOS',
+        fecha: '2026-09-15',
+        codigo: '341010',
+        debitado: 2000,
+        motivoOriginal: 'SIN AUT PREVIA',
+        motivoHomologado: 'Prestación sin convenio'
+      };
+      component.resumenConciliacion = {
+        nombreArchivo: 'test.pdf',
+        codigoCobertura: '810',
+        nombreCobertura: 'PREMEDIC',
+        facturaDetectada: 'FCE A 0031-00001978',
+        totalFilasArchivo: 2,
+        cantidadSinDebitoOmitidas: 0,
+        totalDebitadoArchivo: 3000,
+        cantidadMatcheadas: 2,
+        montoMatcheado: 3000,
+        cantidadPendientes: 0,
+        montoPendiente: 0,
+        items: [it1, it2]
+      };
+
+      // Opción 2: Edición masiva sobre ítems seleccionados
+      component.itemsConciliacionSeleccionados.add('ITEM-1');
+      component.itemsConciliacionSeleccionados.add('ITEM-2');
+      component.abrirBarraMotivoMasivoConc();
+      expect(component.mostrarBarraMotivoMasivoConc).toBe(true);
+      expect(component.getMotivoOriginalUnicoSeleccionados()).toBe('SIN AUT PREVIA');
+
+      component.motivoMasivoConcSeleccionado = 'Falta de autorización/Token';
+      component.recordarHomologacionMotivoMasivo = true;
+      component.aplicarMotivoMasivoSeleccionadasConc();
+
+      expect(it1.motivoHomologado).toBe('Falta de autorización/Token');
+      expect(it2.motivoHomologado).toBe('Falta de autorización/Token');
+      expect(component.mostrarBarraMotivoMasivoConc).toBe(false);
+      expect(auditoriaServiceSpy.homologarMotivo).toHaveBeenCalledWith('810', 'SIN AUT PREVIA', 'Falta de autorización/Token');
+
+      // Opción 3: Edición desde modal Ver detalles + propagación a similar
+      component.abrirModalDetalleConciliacion(it1);
+      expect(component.motivoDetalleSeleccionado).toBe('Falta de autorización/Token');
+
+      component.onCambioMotivoDetalle('Iva mal facturado');
+      expect(it1.motivoHomologado).toBe('Iva mal facturado');
+      expect(component.contarFilasSimilaresParaMotivo(it1)).toBe(1);
+
+      component.aplicarMotivoDetalleASimilares();
+      expect(it2.motivoHomologado).toBe('Iva mal facturado');
+    });
+
+    it('debería limitar el render inicial de candidatas a 100 filas en Reelegir y buscar en el universo completo', () => {
+      const muchas: Prestacion[] = Array.from({ length: 250 }, (_, idx) => ({
+        id: 1000 + idx,
+        paciente: idx === 230 ? 'OBJETIVO_ESPECIAL' : `PACIENTE_${idx}`,
+        carnet: `9000${idx}`,
+        fecha: '2026-09-15',
+        codigo: '420101',
+        descripcion: 'CONSULTA MEDICA',
+        medico: 'DR TEST',
+        efector: 'DR TEST',
+        total: 1000,
+        totalNeto: 1000
+      } as unknown as Prestacion));
+      component.prestaciones = muchas;
+
+      const it: any = {
+        idTemporal: 'ITEM-1',
+        idAmbLiquidado: 1000,
+        estado: 'MATCH_EXACTO',
+        paciente: 'PACIENTE_0',
+        fecha: '2026-09-15',
+        codigo: '420101',
+        debitado: 1000
+      };
+      component.resumenConciliacion = {
+        nombreArchivo: 'test.pdf',
+        codigoCobertura: '810',
+        nombreCobertura: 'PREMEDIC',
+        facturaDetectada: 'FCE A 0031-00001978',
+        totalFilasArchivo: 1,
+        cantidadSinDebitoOmitidas: 0,
+        totalDebitadoArchivo: 1000,
+        cantidadMatcheadas: 1,
+        montoMatcheado: 1000,
+        cantidadPendientes: 0,
+        montoPendiente: 0,
+        items: [it]
+      };
+
+      component.abrirModalReelegirPrestacion(it);
+      expect(component.getCandidatasFacturaActualFiltradas().length).toBe(250);
+      expect(component.getCandidatasFacturaActualVisibles().length).toBe(100);
+
+      component.cargarMasCandidatasFacturaActual(100);
+      expect(component.getCandidatasFacturaActualVisibles().length).toBe(200);
+
+      // Filtrado por texto debe encontrar la fila 230 aunque estaba fuera del primer bloque
+      component.filtroTextoFacturaActual = 'OBJETIVO_ESPECIAL';
+      component.onFiltroFacturaActualChange();
+      expect(component.getCandidatasFacturaActualFiltradas().length).toBe(1);
+      expect(component.getCandidatasFacturaActualVisibles()[0].id).toBe(1230);
+    });
+
+    it('Alternativa A: debe pedir confirmación antes de abrir conciliación si hay discrepancia de comprobante o cobertura', () => {
+      vi.spyOn(component, 'puedeImportarArchivoDebitos', 'get').mockReturnValue(true);
+      component.idCabeceraActiva = 9001;
+      const archivo = new File(['dummy'], '810 31-9999.pdf', { type: 'application/pdf' });
+      const inputFake = { files: [archivo], value: '810 31-9999.pdf' } as unknown as HTMLInputElement;
+      const eventFake = { target: inputFake } as unknown as Event;
+
+      const resConDiscrepancia: any = {
+        nombreArchivo: '810 31-9999.pdf',
+        codigoCobertura: '810',
+        nombreCobertura: 'PREMEDIC',
+        facturaDetectada: 'FCE A 0031-00001978',
+        facturaArchivoDetectada: 'FC A 0031-00009999',
+        codigoCoberturaArchivo: '800',
+        nombreCoberturaArchivo: 'SANCOR SALUD',
+        comprobanteVerificadoEnArchivo: true,
+        discrepanciaComprobante: true,
+        discrepanciaCobertura: true,
+        mensajeDiscrepancia: 'El archivo importado informa el comprobante FC A 0031-00009999, que no coincide con el documento buscado (FCE A 0031-00001978).',
+        totalFilasArchivo: 1,
+        cantidadSinDebitoOmitidas: 0,
+        totalDebitadoArchivo: 1500,
+        cantidadMatcheadas: 0,
+        montoMatcheado: 0,
+        cantidadPendientes: 1,
+        montoPendiente: 1500,
+        items: [{
+          idTemporal: 'D-1', estado: 'NO_ENCONTRADO', socio: '1', paciente: 'TEST', fecha: '2026-09-15',
+          codigo: '420101', facturado: 0, debitado: 1500, motivoOriginal: '', motivoHomologado: '',
+          motivoNoMatch: 'El afiliado no figura en la factura.'
+        }]
+      };
+
+      const spyImport = vi.spyOn(auditoriaServiceSpy, 'importarArchivoDebitos')
+        .mockReturnValue(of(resConDiscrepancia));
+
+      // Cancelar discrepancia no debe abrir modal de conciliación
+      component.onArchivoDebitosSeleccionado(eventFake);
+      expect(spyImport).toHaveBeenCalled();
+      expect(component.modalVisible).toBe(true);
+      expect(component.modalConciliacionVisible).toBe(false);
+      expect(component.modalMensaje).toContain('0031-00009999');
+
+      component.modalCancelarCb();
+      expect(component.modalVisible).toBe(false);
+      expect(component.modalConciliacionVisible).toBe(false);
+      expect(component.resumenConciliacion).toBeNull();
+
+      // Confirmar discrepancia debe abrir la conciliación y mantener banner de advertencia + motivoNoMatch
+      (inputFake as any).value = '810 31-9999.pdf';
+      component.onArchivoDebitosSeleccionado(eventFake);
+      component.modalAceptarCb();
+      expect(component.modalVisible).toBe(false);
+      expect(component.modalConciliacionVisible).toBe(true);
+      expect(component.resumenConciliacion?.discrepanciaComprobante).toBe(true);
+      fixture.detectChanges();
+
+      const el = fixture.nativeElement as HTMLElement;
+      expect(el.querySelector('.banner-contexto-discrepancia')).toBeTruthy();
+      expect(el.querySelector('.motivo-no-match-sub')?.textContent).toContain('no figura en la factura');
+    });
+
+    it('debería pedir confirmación al cerrar con matches pendientes de aplicar y permitir Retomar conciliación', () => {
+      vi.spyOn(component, 'puedeImportarArchivoDebitos', 'get').mockReturnValue(true);
+      vi.spyOn(component, 'puedeEditarPrestaciones', 'get').mockReturnValue(true);
+      vi.spyOn(component, 'idEstadoActual', 'get').mockReturnValue(1);
+      component.tipoBusquedaRealizada = 'FCE';
+      component.prestaciones = [{ id: 10, paciente: 'UNO', total: 1000, totalNeto: 1000 } as unknown as Prestacion];
+      component.resumenConciliacion = {
+        nombreArchivo: 'test.pdf',
+        codigoCobertura: '810',
+        nombreCobertura: 'PREMEDIC',
+        facturaDetectada: 'FCE A 0031-00001978',
+        comprobanteVerificadoEnArchivo: false,
+        totalFilasArchivo: 2,
+        cantidadSinDebitoOmitidas: 0,
+        totalDebitadoArchivo: 2000,
+        cantidadMatcheadas: 1,
+        montoMatcheado: 1000,
+        cantidadPendientes: 1,
+        montoPendiente: 1000,
+        diferenciaTotalArchivo: 150,
+        items: [
+          { idTemporal: 'M-1', idAmbLiquidado: 10, estado: 'MATCH_EXACTO', socio: '1', paciente: 'UNO', fecha: '2026-09-15', codigo: '420101', facturado: 1000, debitado: 1000, motivoOriginal: 'M', motivoHomologado: 'Falta de autorización/Token' },
+          { idTemporal: 'P-1', estado: 'NO_ENCONTRADO', socio: '2', paciente: 'DOS', fecha: '2026-09-15', codigo: '420102', facturado: 0, debitado: 1000, motivoOriginal: '', motivoHomologado: '', motivoNoMatch: 'Sin coincidencias en fecha' }
+        ]
+      };
+      component.modalConciliacionVisible = true;
+      component.cdr.detectChanges();
+      fixture.detectChanges();
+
+      const el = fixture.nativeElement as HTMLElement;
+      expect(el.querySelector('.badge-header-comprobante-noverif')).toBeTruthy();
+      expect(el.querySelector('.badge-header-cuadratura-warn')).toBeTruthy();
+      expect(component.getTotalesMonetariosConciliacion()).toEqual({
+        matcheado: 1000,
+        pendiente: 1000,
+        totalArchivo: 2000,
+        diferenciaCuadratura: 150,
+        tieneAlertaCuadratura: true
+      });
+
+      // Intentar cerrar pide confirmación
+      component.cerrarModalConciliacion();
+      expect(component.modalVisible).toBe(true);
+      expect(component.modalConciliacionVisible).toBe(true);
+
+      // Confirmar cierre conserva resumen en memoria y habilita Retomar conciliación
+      component.modalAceptarCb();
+      expect(component.modalVisible).toBe(false);
+      expect(component.modalConciliacionVisible).toBe(false);
+      expect(component.puedeRetomarConciliacion()).toBe(true);
+      component.cdr.detectChanges();
+      fixture.detectChanges();
+
+      const btnRetomar = el.querySelector('.btn-retomar-conciliacion') as HTMLButtonElement;
+      expect(btnRetomar).toBeTruthy();
+      btnRetomar.click();
+      expect(component.modalConciliacionVisible).toBe(true);
+
+      // Si se aplican matches con pendientes (1/2), Retomar conciliación sigue disponible
+      component.aplicarMatchesAGrilla();
+      expect(component.modalConciliacionVisible).toBe(false);
+      expect(component.puedeRetomarConciliacion()).toBe(true);
+
+      // Si se completa la conciliación (2/2, pendientes === 0) y se aplica a la grilla, el botón desaparece
+      component.prestaciones.push({ id: 11, paciente: 'DOS', total: 1000, totalNeto: 1000 } as unknown as Prestacion);
+      component.resumenConciliacion!.items[1].estado = 'MATCH_EXACTO';
+      component.resumenConciliacion!.items[1].idAmbLiquidado = 11;
+      component.resumenConciliacion!.cantidadMatcheadas = 2;
+      component.resumenConciliacion!.cantidadPendientes = 0;
+      component.aplicarMatchesAGrilla();
+      if (component.modalVisible && component.modalAceptarCb) {
+        component.modalAceptarCb();
+      }
+      component.cdr.detectChanges();
+      fixture.detectChanges();
+
+      expect(component.puedeRetomarConciliacion()).toBe(false);
+      expect(el.querySelector('.btn-retomar-conciliacion')).toBeNull();
+    });
+
+    it('debería ocultar el botón Retomar conciliación cuando la importación está completa (2/2) y se aplica a la grilla', () => {
+      vi.spyOn(component, 'puedeImportarArchivoDebitos', 'get').mockReturnValue(true);
+      vi.spyOn(component, 'puedeEditarPrestaciones', 'get').mockReturnValue(true);
+      vi.spyOn(component, 'idEstadoActual', 'get').mockReturnValue(1);
+      component.tipoBusquedaRealizada = 'FCE';
+      component.prestaciones = [
+        { id: 10, paciente: 'UNO', total: 1000, totalNeto: 1000 } as unknown as Prestacion,
+        { id: 11, paciente: 'DOS', total: 1000, totalNeto: 1000 } as unknown as Prestacion,
+      ];
+      component.resumenConciliacion = {
+        nombreArchivo: 'completo.pdf',
+        codigoCobertura: '810',
+        nombreCobertura: 'PREMEDIC',
+        facturaDetectada: 'FCE A 0031-00001978',
+        comprobanteVerificadoEnArchivo: true,
+        totalFilasArchivo: 2,
+        cantidadSinDebitoOmitidas: 0,
+        totalDebitadoArchivo: 1500,
+        cantidadMatcheadas: 2,
+        montoMatcheado: 1500,
+        cantidadPendientes: 0,
+        montoPendiente: 0,
+        diferenciaTotalArchivo: 0,
+        items: [
+          {
+            idTemporal: 'M-1',
+            idAmbLiquidado: 10,
+            estado: 'MATCH_EXACTO',
+            socio: '1',
+            paciente: 'UNO',
+            fecha: '2026-09-15',
+            codigo: '420101',
+            facturado: 1000,
+            debitado: 1000,
+            motivoOriginal: 'M',
+            motivoHomologado: 'M1',
+          },
+          {
+            idTemporal: 'M-2',
+            idAmbLiquidado: 11,
+            estado: 'MATCH_EXACTO',
+            socio: '2',
+            paciente: 'DOS',
+            fecha: '2026-09-15',
+            codigo: '420101',
+            facturado: 1000,
+            debitado: 500,
+            motivoOriginal: 'M',
+            motivoHomologado: 'M1',
+          },
+        ],
+      };
+      component.modalConciliacionVisible = true;
+      component.cdr.detectChanges();
+      fixture.detectChanges();
+
+      const el = fixture.nativeElement as HTMLElement;
+      component.aplicarMatchesAGrilla();
+      component.cdr.detectChanges();
+      fixture.detectChanges();
+
+      expect(component.modalConciliacionVisible).toBe(false);
+      expect(component.puedeRetomarConciliacion()).toBe(false);
+      expect(el.querySelector('.btn-retomar-conciliacion')).toBeNull();
+    });
+
+    it('debería proteger prestaciones con NC previa o débito previo e impedir que la importación las modifique', () => {
+      const alertaSpy = vi.spyOn(component, 'mostrarAlerta');
+      const pConNc = { id: 501, paciente: 'PEREZ, JUAN', carnet: '1', fecha: '2026-09-15', codigo: '420101', descripcion: 'CONSULTA', medico: 'DR A', efector: 'DR A', total: 1000, totalNeto: 1000, ncNumero: 88, ncLetra: 'A', debitoAceptado: 'SI', importeDebitado: 500, motivoDebito: 'Previo' } as unknown as Prestacion;
+      component.prestaciones = [pConNc];
+      component.resumenConciliacion = {
+        nombreArchivo: 'test.pdf',
+        codigoCobertura: '810',
+        nombreCobertura: 'PREMEDIC',
+        facturaDetectada: 'FCE A 0031-00001978',
+        totalFilasArchivo: 1,
+        cantidadSinDebitoOmitidas: 0,
+        totalDebitadoArchivo: 900,
+        cantidadMatcheadas: 1,
+        montoMatcheado: 900,
+        cantidadPendientes: 0,
+        montoPendiente: 0,
+        items: [{
+          idTemporal: 'C-1', idAmbLiquidado: 501, estado: 'MATCH_EXACTO', socio: '1', paciente: 'PEREZ, JUAN',
+          fecha: '2026-09-15', codigo: '420101', facturado: 1000, debitado: 900,
+          motivoOriginal: 'M', motivoHomologado: 'Diferencia de aranceles'
+        }]
+      };
+      component.filtroEstadoConciliacion = 'MATCH';
+      component.modalConciliacionVisible = true;
+      component.cdr.detectChanges();
+      fixture.detectChanges();
+
+      const el = fixture.nativeElement as HTMLElement;
+      expect(el.querySelector('.banner-contexto-colision')).toBeTruthy();
+      expect(el.querySelector('.badge-colision-previa-fila')).toBeTruthy();
+      expect(component.getCantidadMatchesAplicables()).toBe(0);
+      const btnAplicar = el.querySelector('.btn-modal-aplicar-conciliacion') as HTMLButtonElement;
+      expect(btnAplicar?.disabled).toBe(true);
+
+      // Aplicar debe bloquearse y NO sobrescribir pConNc
+      component.aplicarMatchesAGrilla();
+      expect(pConNc.importeDebitado).toBe(500);
+      expect(pConNc.motivoDebito).toBe('Previo');
+      expect(alertaSpy).toHaveBeenCalled();
+      expect(alertaSpy.mock.calls[0][0]).toContain('protegidas');
+      expect(alertaSpy.mock.calls[0][2]).toBe('error');
+      expect(component.modalConciliacionVisible).toBe(true);
+
+      // Escenario mixto: 1 protegida + 1 libre -> solo aplica la libre con desdeImportacionArchivo=true
+      vi.spyOn(component, 'puedeEditarPrestaciones', 'get').mockReturnValue(true);
+      component.tipoBusquedaRealizada = 'FAC';
+      component.busquedaForm.patchValue({ tipo: 'FC', letra: 'A', puntoVenta: '31', numero: '1978' });
+      const pLibre = { id: 502, paciente: 'GOMEZ, ANA', carnet: '2', fecha: '2026-09-16', codigo: '420101', descripcion: 'CONSULTA', medico: 'DR B', efector: 'DR B', total: 1000, totalNeto: 1000 } as unknown as Prestacion;
+      component.prestaciones = [pConNc, pLibre];
+      component.resumenConciliacion = {
+        ...component.resumenConciliacion,
+        totalFilasArchivo: 2,
+        cantidadMatcheadas: 2,
+        items: [
+          component.resumenConciliacion.items[0],
+          {
+            idTemporal: 'C-2', idAmbLiquidado: 502, estado: 'MATCH_EXACTO', socio: '2', paciente: 'GOMEZ, ANA',
+            fecha: '2026-09-16', codigo: '420101', facturado: 1000, debitado: 400,
+            motivoOriginal: 'M2', motivoHomologado: 'Falta orden'
+          }
+        ]
+      };
+      let payloadGuardado: any = null;
+      auditoriaServiceSpy.guardarParcialmente = vi.fn().mockImplementation((payload: any) => {
+        payloadGuardado = payload;
+        return of({});
+      });
+
+      expect(component.getCantidadMatchesAplicables()).toBe(1);
+      component.aplicarMatchesAGrilla();
+      expect(pConNc.importeDebitado).toBe(500);
+      expect(pLibre.importeDebitado).toBe(400);
+      expect(pLibre.motivoDebito).toBe('Falta orden');
+      expect(payloadGuardado?.desdeImportacionArchivo).toBe(true);
+      expect(payloadGuardado?.registros?.map((r: any) => r.id)).toEqual([502]);
+    });
+
+    it('debería cerrar los submodales de conciliación en orden al presionar Escape', () => {
+      component.resumenConciliacion = {
+        nombreArchivo: 'test.pdf', codigoCobertura: '810', nombreCobertura: 'PREMEDIC',
+        facturaDetectada: 'FCE A 0031-00001978', totalFilasArchivo: 1, totalDebitadoArchivo: 100,
+        cantidadMatcheadas: 0, montoMatcheado: 0, cantidadPendientes: 1, montoPendiente: 100, items: []
+      };
+      component.modalConciliacionVisible = true;
+      component.modalSugerenciasMismaFacturaVisible = true;
+      component.modalBuscarEnFacturaActualVisible = true;
+
+      component.onKeydownComparacionVincular(new KeyboardEvent('keydown', { key: 'Escape' }));
+      expect(component.modalBuscarEnFacturaActualVisible).toBe(false);
+      expect(component.modalSugerenciasMismaFacturaVisible).toBe(true);
+
+      component.onKeydownComparacionVincular(new KeyboardEvent('keydown', { key: 'Escape' }));
+      expect(component.modalSugerenciasMismaFacturaVisible).toBe(false);
+      expect(component.modalConciliacionVisible).toBe(true);
+
+      component.onKeydownComparacionVincular(new KeyboardEvent('keydown', { key: 'Escape' }));
+      expect(component.modalConciliacionVisible).toBe(false);
+    });
+
+    it('debería bloquear la importación y mostrar error sin abrir el modal cuando bloqueadoPorNcVinculada es true', () => {
+      vi.spyOn(component, 'puedeImportarArchivoDebitos', 'get').mockReturnValue(true);
+      component.idCabeceraActiva = 9001;
+      const alertaSpy = vi.spyOn(component, 'mostrarAlerta');
+      auditoriaServiceSpy.importarArchivoDebitos = vi.fn().mockReturnValue(of({
+        nombreArchivo: '405 31-998877.xlsx',
+        codigoCobertura: '405',
+        nombreCobertura: 'SANCOR SALUD',
+        facturaDetectada: 'FAC B 0031-00998877',
+        totalFilasArchivo: 2,
+        totalDebitadoArchivo: 18000,
+        cantidadMatcheadas: 2,
+        montoMatcheado: 18000,
+        cantidadPendientes: 0,
+        montoPendiente: 0,
+        bloqueadoPorNcVinculada: true,
+        ncBloqueanteComprobante: 'NC B0031-00555001',
+        ncBloqueanteHaber: 18000,
+        mensajeBloqueo: 'No se puede importar el archivo: coincide con Haber de NC B0031-00555001.',
+        items: []
+      }));
+
+      const file = new File(['dummy'], '405 31-998877.xlsx', {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      });
+      const fakeInput = { files: [file], value: 'fake' } as unknown as HTMLInputElement;
+
+      component.onArchivoDebitosSeleccionado({ target: fakeInput } as unknown as Event);
+
+      expect(component.modalConciliacionVisible).toBe(false);
+      expect(component.resumenConciliacion).toBeNull();
+      expect(component.puedeRetomarConciliacion()).toBe(false);
+      expect(alertaSpy).toHaveBeenCalledWith(
+        'No se puede importar el archivo: coincide con Haber de NC B0031-00555001.',
+        undefined,
+        'error'
+      );
+    });
+
+    it('debería enviar huellaArchivo en guardarParcialmente al aplicar matches de conciliación', () => {
+      vi.spyOn(component, 'puedeImportarArchivoDebitos', 'get').mockReturnValue(true);
+      vi.spyOn(component, 'puedeEditarPrestaciones', 'get').mockReturnValue(true);
+      component.idCabeceraActiva = 9001;
+      component.tipoBusquedaRealizada = 'FAC';
+      component.busquedaForm.patchValue({ tipo: 'FC', letra: 'A', puntoVenta: '31', numero: '1978' });
+      component.prestaciones = [{ id: 701, paciente: 'LOPEZ, ANA', codigo: '420101', total: 10000 } as any];
+      component.prestacionesFiltradas = [...component.prestaciones];
+
+      let payloadCapturado: any = null;
+      auditoriaServiceSpy.guardarParcialmente = vi.fn().mockImplementation((payload: any) => {
+        payloadCapturado = payload;
+        return of({});
+      });
+      auditoriaServiceSpy.importarArchivoDebitos = vi.fn().mockReturnValue(of({
+        nombreArchivo: '810 31-1978.pdf',
+        codigoCobertura: '810',
+        nombreCobertura: 'PREMEDIC',
+        facturaDetectada: 'FCE A 0031-00001978',
+        totalFilasArchivo: 1,
+        totalDebitadoArchivo: 5000,
+        sumaItemsExtraidos: 5000,
+        cantidadMatcheadas: 1,
+        montoMatcheado: 5000,
+        cantidadPendientes: 0,
+        montoPendiente: 0,
+        sha256Archivo: 'hash_bytes_123',
+        sha256Contenido: 'hash_cont_456',
+        items: [{
+          idTemporal: 'ITEM-1',
+          idAmbLiquidado: 701,
+          estado: 'MATCH_EXACTO',
+          socio: '1',
+          paciente: 'LOPEZ, ANA',
+          fecha: '2026-09-15',
+          codigo: '420101',
+          facturado: 10000,
+          debitado: 5000,
+          motivoOriginal: 'Dif',
+          motivoHomologado: 'Diferencia de aranceles'
+        }]
+      }));
+
+      const file = new File(['dummy'], '810 31-1978.pdf', { type: 'application/pdf' });
+      const fakeInput = { files: [file], value: 'fake' } as unknown as HTMLInputElement;
+      component.onArchivoDebitosSeleccionado({ target: fakeInput } as unknown as Event);
+
+      component.aplicarMatchesAGrilla();
+
+      expect(payloadCapturado).toBeTruthy();
+      expect(payloadCapturado.huellaArchivo).toEqual({
+        sha256Archivo: 'hash_bytes_123',
+        sha256Contenido: 'hash_cont_456',
+        nombreArchivo: '810 31-1978.pdf',
+        totalDebitado: 5000,
+        cantidadItems: 1,
+        idsPrestaciones: [701]
+      });
+    });
+
+    it('debería filtrar prestaciones ya trabajadas de las sugerencias del modal de comparación e impedir vincularlas', () => {
+      const pTrabajada = { id: 801, paciente: 'SAPIA LORENZO', carnet: '26787409/03', fecha: '2026-09-25', codigo: '660998', descripcion: 'RECEPCION', total: 974.79, ncNumero: 978, ncLetra: 'A', debitoAceptado: 'SI', importeDebitado: 1952.8 } as unknown as Prestacion;
+      const pLibre = { id: 802, paciente: 'SAPIA LORENZO', carnet: '26787409/03', fecha: '2026-09-25', codigo: '660998', descripcion: 'RECEPCION', total: 2274.51 } as unknown as Prestacion;
+      component.prestaciones = [pTrabajada, pLibre];
+
+      const candTrabajada: any = { idAmbLiquidado: 801, fecha: '2026-09-25', codigo: '660998', descripcion: 'RECEPCION', paciente: 'SAPIA LORENZO', totalFacturado: 974.79, totalNeto: 974.79, score: 110 };
+      const candLibre: any = { idAmbLiquidado: 802, fecha: '2026-09-25', codigo: '660998', descripcion: 'RECEPCION', paciente: 'SAPIA LORENZO', totalFacturado: 2274.51, totalNeto: 2274.51, score: 90 };
+
+      const item: any = {
+        idTemporal: 'ITEM-S1',
+        estado: 'NO_ENCONTRADO',
+        socio: '26787409/03',
+        paciente: 'SAPIA, LORENZO',
+        fecha: '2026-09-25',
+        codigo: '000998',
+        facturado: 0,
+        debitado: 1952.80,
+        motivoOriginal: 'No acusa Comprobante',
+        motivoHomologado: '',
+        candidataRecomendada: candTrabajada,
+        candidatasMismaFactura: [candTrabajada, candLibre]
+      };
+
+      component.abrirModalComparacionVincular(item);
+
+      expect(component.modalComparacionVincularVisible).toBe(true);
+      expect(component.candidatasParaComparar.map(c => c.idAmbLiquidado)).toEqual([802]);
+      expect(component.candidataActualComparacion?.idAmbLiquidado).toBe(802);
+
+      // Si se fuerza la comparación con una candidata protegida, el botón Confirmar queda deshabilitado y no vincula
+      component.abrirModalComparacionVincular(item, candTrabajada);
+      component.cdr.detectChanges();
+      fixture.detectChanges();
+      const btnConfirmar = fixture.nativeElement.querySelector('.btn-comparacion-confirmar') as HTMLButtonElement;
+      expect(btnConfirmar?.disabled).toBe(true);
+
+      const alertaSpy = vi.spyOn(component, 'mostrarAlerta');
+      component.confirmarVinculacionDesdeComparacion();
+      expect(item.estado).toBe('NO_ENCONTRADO');
+      expect(alertaSpy).toHaveBeenCalled();
+      expect(alertaSpy.mock.calls[0][2]).toBe('error');
+    });
+
+    it('debería habilitar la importación de documentos de débitos para OPERADOR y ADMIN, y bloquear otros roles', () => {
+      let rolSimulado = 'OPERADOR';
+      authServiceSpy.hasAnyRole = vi.fn((roles: string[]) =>
+        roles.some(r => r.trim().toUpperCase() === rolSimulado)
+      );
+      authServiceSpy.isAdmin = vi.fn(() => rolSimulado === 'ADMIN');
+
+      component.tipoBusquedaRealizada = 'FCE';
+      component.prestaciones = [{ id: 1, paciente: 'TEST', total: 1000, totalNeto: 1000 } as unknown as Prestacion];
+      vi.spyOn(component, 'idEstadoActual', 'get').mockReturnValue(1);
+
+      // OPERADOR: botón visible y acciones habilitadas
+      expect(component.esAdmin).toBe(false);
+      expect(component.puedeImportarArchivoDebitos).toBe(true);
+      component.cdr.detectChanges();
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      expect(el.querySelector('.btn-importar-archivo')).toBeTruthy();
+
+      const inputFake = { value: 'prev.pdf', click: vi.fn() } as unknown as HTMLInputElement;
+      component.abrirSelectorArchivoDebitos(inputFake);
+      expect(inputFake.value).toBe('');
+      expect(inputFake.click).toHaveBeenCalledTimes(1);
+
+      const archivo = new File(['dummy'], '810 31-1978.pdf', { type: 'application/pdf' });
+      const spyImport = vi.spyOn(auditoriaServiceSpy, 'importarArchivoDebitos').mockReturnValue(of({
+        nombreArchivo: '810 31-1978.pdf',
+        codigoCobertura: '810',
+        nombreCobertura: 'PREMEDIC',
+        facturaDetectada: 'FCE A 0031-00001978',
+        totalFilasArchivo: 0,
+        totalDebitadoArchivo: 0,
+        cantidadMatcheadas: 0,
+        montoMatcheado: 0,
+        cantidadPendientes: 0,
+        montoPendiente: 0,
+        items: []
+      }));
+      component.onArchivoDebitosSeleccionado({
+        target: { files: [archivo], value: '810 31-1978.pdf' }
+      } as unknown as Event);
+      expect(spyImport).toHaveBeenCalledTimes(1);
+      component.modalConciliacionVisible = false;
+
+      // ADMIN: también habilitado
+      rolSimulado = 'ADMIN';
+      expect(component.puedeImportarArchivoDebitos).toBe(true);
+      component.cdr.detectChanges();
+      fixture.detectChanges();
+      expect(el.querySelector('.btn-importar-archivo')).toBeTruthy();
+
+      // Otros roles: oculto en DOM y bloqueado en métodos
+      const alertaSpy = vi.spyOn(component, 'mostrarAlerta');
+      for (const rolDenegado of ['GERENTE_DEBITOS', 'TESORERIA', 'DIRECTORIO', 'OPERADOR_CONTADURIA', 'AUDITOR']) {
+        rolSimulado = rolDenegado;
+        expect(component.puedeImportarArchivoDebitos).toBe(false);
+        component.cdr.detectChanges();
+        fixture.detectChanges();
+        expect(el.querySelector('.btn-importar-archivo')).toBeNull();
+      }
+
+      component.abrirSelectorArchivoDebitos(inputFake);
+      expect(inputFake.click).toHaveBeenCalledTimes(1);
+      expect(alertaSpy).toHaveBeenCalledWith('No tenés permisos para importar débitos.', undefined, 'error');
+    });
+
+    it('debería paginar clásicamente la conciliación, indexar colisiones O(1) y aplicar debounce al filtro de paciente', () => {
+      component.prestaciones = [
+        { id: 1, paciente: 'PAC 1', debitoAceptado: 'SI', importeDebitado: 500, total: 1000, totalNeto: 1000 } as unknown as Prestacion,
+        { id: 2, paciente: 'PAC 2', debitoAceptado: '', total: 1000, totalNeto: 1000 } as unknown as Prestacion
+      ];
+
+      const items = Array.from({ length: 120 }, (_, i) => ({
+        idTemporal: `item-${i}`,
+        estado: i < 5 ? 'MATCH_EXACTO' : 'NO_ENCONTRADO',
+        idAmbLiquidado: i < 5 ? i + 1 : undefined,
+        socio: `1000${i}`,
+        paciente: `PACIENTE ${String(i + 1).padStart(3, '0')}`,
+        fecha: '2026-09-10',
+        codigo: '420101',
+        descripcion: 'CONSULTA',
+        facturado: 1000,
+        debitado: 500,
+        motivoHomologado: i === 0 ? 'Debito' : ''
+      }));
+
+      (component as any).inicializarVistaConciliacion({
+        nombreArchivo: 'test.xlsx',
+        codigoCobertura: '405',
+        nombreCobertura: 'SANCOR',
+        facturaDetectada: 'FAC A 0031-00001000',
+        totalFilasArchivo: 120,
+        totalDebitadoArchivo: 60000,
+        cantidadMatcheadas: 5,
+        montoMatcheado: 2500,
+        cantidadPendientes: 115,
+        montoPendiente: 57500,
+        items
+      });
+
+      // Cambiar a todas y paginar de a 50
+      component.cambiarFiltroConciliacion('TODAS');
+      component.cambiarItemsPorPaginaConciliacion(50);
+
+      const pag1 = component.getItemsConciliacionPaginados();
+      expect(pag1.length).toBe(50);
+      expect(component.totalFiltradosConciliacion).toBe(120);
+      expect(component.totalPaginasConciliacion).toBe(3);
+      expect(component.rangoInicioConciliacion).toBe(1);
+      expect(component.rangoFinConciliacion).toBe(50);
+
+      // Navegar a página 3 (últimos 20)
+      component.irAPaginaConciliacion(3);
+      const pag3 = component.getItemsConciliacionPaginados();
+      expect(pag3.length).toBe(20);
+      expect(component.rangoInicioConciliacion).toBe(101);
+      expect(component.rangoFinConciliacion).toBe(120);
+
+      // Colisiones e índices O(1): item-0 apunta a prestación 1 (con débito previo), las otras 4 match son aplicables
+      expect(component.concIdsBloqueadasSet.has(1)).toBe(true);
+      expect(component.concColisionPorItem.get('item-0')?.tieneColision).toBe(true);
+      expect(component.concCantidadMatchesAplicables).toBe(4);
+      expect(component.concCantidadSinMotivo).toBe(119);
+
+      // Filtro con debounce vuelve a página 1
+      vi.useFakeTimers();
+      try {
+        component.onInputFiltroConciliacion('PACIENTE 099');
+        expect(component.filtroConciliacionPaciente).toBe('');
+        vi.advanceTimersByTime(220);
+        expect(component.filtroConciliacionPaciente).toBe('PACIENTE 099');
+        expect(component.paginaConciliacion).toBe(1);
+        expect(component.getItemsConciliacionPaginados().length).toBe(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  describe('Refactura en importación, códigos inválidos e indicador Refact. sin Imp.', () => {
+    it('debería volcar refacturas con debitoAceptado = NO y mantener SI cuando no hay refactura', () => {
+      component.prestaciones = [
+        { id: 101, paciente: 'PEREZ, JUAN', fecha: '2026-09-10', codigo: '420101', total: 10000, debitoAceptado: '', motivoDebito: '' },
+        { id: 102, paciente: 'GOMEZ, ANA', fecha: '2026-09-11', codigo: '420102', total: 8000, debitoAceptado: '', motivoDebito: '' },
+        { id: 103, paciente: 'LOPEZ, LUIS', fecha: '2026-09-12', codigo: '420103', total: 5000, debitoAceptado: '', motivoDebito: '' }
+      ] as any;
+      component.tipoBusquedaRealizada = 'FC';
+      component.idCabeceraActiva = 90;
+      auditoriaServiceSpy.guardarParcialmente = vi.fn().mockReturnValue(of({}));
+
+      component.resumenConciliacion = {
+        nombreArchivo: 'test.xlsx',
+        codigoCobertura: '999',
+        nombreCobertura: 'TEST',
+        facturaDetectada: 'FAC A 0031-00001000',
+        totalFilasArchivo: 3,
+        totalDebitadoArchivo: 15000,
+        cantidadMatcheadas: 3,
+        montoMatcheado: 15000,
+        cantidadPendientes: 0,
+        montoPendiente: 0,
+        items: [
+          {
+            idTemporal: 'ITEM-1',
+            idAmbLiquidado: 101,
+            estado: 'MATCH_EXACTO',
+            socio: '1',
+            paciente: 'PEREZ, JUAN',
+            fecha: '2026-09-10',
+            codigo: '420101',
+            facturado: 10000,
+            debitado: 4000,
+            motivoOriginal: '1.3',
+            motivoHomologado: 'Coseguro no cobrado/ No descontado',
+            motivoRefacturaOriginal: '2.1',
+            motivoRefacturaHomologado: 'Ajuste por demora en alta medica por pedido de derivación',
+            comentarioRefactura: 'Derivación adjunta',
+            importeRefactura: 4000
+          },
+          {
+            idTemporal: 'ITEM-2',
+            idAmbLiquidado: 102,
+            estado: 'MATCH_EXACTO',
+            socio: '2',
+            paciente: 'GOMEZ, ANA',
+            fecha: '2026-09-11',
+            codigo: '420102',
+            facturado: 8000,
+            debitado: 8000,
+            motivoOriginal: '1.10',
+            motivoHomologado: 'Falta de autorización/Token',
+            motivoRefacturaOriginal: '1.3',
+            motivoRefacturaHomologado: 'Facturado en tiempo y forma',
+            comentarioRefactura: 'Sin monto aún',
+            importeRefactura: null
+          },
+          {
+            idTemporal: 'ITEM-3',
+            idAmbLiquidado: 103,
+            estado: 'MATCH_EXACTO',
+            socio: '3',
+            paciente: 'LOPEZ, LUIS',
+            fecha: '2026-09-12',
+            codigo: '420103',
+            facturado: 5000,
+            debitado: 3000,
+            motivoOriginal: '3.7',
+            motivoHomologado: 'Diferencia de aranceles'
+          }
+        ]
+      };
+
+      component.aplicarMatchesAGrilla();
+
+      const p1 = component.prestaciones.find(p => p.id === 101)!;
+      expect(p1.debitoAceptado).toBe('NO');
+      expect(p1.motivoDebito).toBe('Coseguro no cobrado/ No descontado');
+      expect(p1.motivoRefactura).toBe('Ajuste por demora en alta medica por pedido de derivación');
+      expect(p1.importeRefactura).toBe(4000);
+      expect(p1.comentarios).toBe('Derivación adjunta');
+
+      const p2 = component.prestaciones.find(p => p.id === 102)!;
+      expect(p2.debitoAceptado).toBe('NO');
+      expect(p2.motivoRefactura).toBe('Facturado en tiempo y forma');
+      expect(p2.importeRefactura).toBeUndefined();
+      expect(p2.comentarios).toBe('Sin monto aún');
+
+      const p3 = component.prestaciones.find(p => p.id === 103)!;
+      expect(p3.debitoAceptado).toBe('SI');
+      expect(p3.motivoRefactura).toBe('');
+      expect(p3.importeRefactura).toBeUndefined();
+
+      expect(component.cantRefacturasSinImporte).toBe(1);
+
+      // Activar el filtro clickable Refact. sin Imp.
+      component.filtrarRefacturasSinImporte();
+      expect(component.soloRefacturaSinImporte).toBe(true);
+      expect(component.prestacionesFiltradas.map(p => p.id)).toEqual([102]);
+
+      // Segundo clic desactiva el filtro
+      component.filtrarRefacturasSinImporte();
+      expect(component.soloRefacturaSinImporte).toBe(false);
+      expect(component.prestacionesFiltradas.length).toBe(3);
+    });
+
+    it('debería contabilizar códigos inválidos en conciliación y limpiar el error al corregir inline', () => {
+      component.resumenConciliacion = {
+        nombreArchivo: 'test.xlsx',
+        codigoCobertura: '999',
+        nombreCobertura: 'TEST',
+        facturaDetectada: 'FAC A 0031-00001000',
+        totalFilasArchivo: 1,
+        totalDebitadoArchivo: 1000,
+        cantidadMatcheadas: 0,
+        montoMatcheado: 0,
+        cantidadPendientes: 1,
+        montoPendiente: 1000,
+        items: [
+          {
+            idTemporal: 'ITEM-1',
+            estado: 'NO_ENCONTRADO',
+            socio: '1',
+            paciente: 'PACIENTE',
+            fecha: '2026-09-10',
+            codigo: '420101',
+            facturado: 1000,
+            debitado: 1000,
+            motivoOriginal: '99.9',
+            motivoHomologado: '',
+            motivoCodigoInvalido: true,
+            motivoRefacturaOriginal: '88.8',
+            motivoRefacturaHomologado: '',
+            motivoRefacturaCodigoInvalido: true
+          }
+        ]
+      };
+
+      expect(component.concCantidadCodigosInvalidos).toBe(1);
+
+      component.confirmarEdicionMotivoInline(component.resumenConciliacion.items[0], 'Diferencia de aranceles');
+      expect(component.resumenConciliacion.items[0].motivoCodigoInvalido).toBe(false);
+      expect(component.concCantidadCodigosInvalidos).toBe(1); // Sigue inválido el de refactura
+
+      component.confirmarEdicionMotivoRefInline(component.resumenConciliacion.items[0], 'Facturado en tiempo y forma');
+      expect(component.resumenConciliacion.items[0].motivoRefacturaCodigoInvalido).toBe(false);
+      expect(component.resumenConciliacion.items[0].motivoRefacturaHomologado).toBe('Facturado en tiempo y forma');
+      expect(component.concCantidadCodigosInvalidos).toBe(0);
+    });
+
+    it('debería limpiar la selección y los contadores de ítems seleccionados al cambiar de filtro en Conciliación de Débitos', () => {
+      const itemsMock: any[] = [
+        {
+          idTemporal: 'M-1',
+          estado: 'MATCH_EXACTO',
+          socio: '100/1',
+          paciente: 'SALAZAR, TADEO',
+          fecha: '2026-08-04',
+          codigo: '00060791',
+          descripcion: 'ONDANSETRON',
+          facturado: 80982.05,
+          debitado: 80982.05,
+          motivoHomologado: 'Alta demorada'
+        },
+        {
+          idTemporal: 'P-1',
+          estado: 'NO_ENCONTRADO',
+          socio: '200/2',
+          paciente: 'QUIROGA, FACUNDO',
+          fecha: '2026-08-07',
+          codigo: '00050933',
+          descripcion: 'SEVORANE',
+          facturado: 20858.53,
+          debitado: 20858.53,
+          motivoHomologado: '',
+          candidataRecomendada: { idAmbLiquidado: 999, descripcion: 'SEVORANE', score: 90 }
+        }
+      ];
+
+      (component as any).inicializarVistaConciliacion({
+        nombreArchivo: '405 30-4433.xlsx',
+        codigoCobertura: '405',
+        nombreCobertura: 'SANCOR SALUD',
+        facturaDetectada: 'FAC B 0030-00004433',
+        totalFilasArchivo: 2,
+        totalDebitadoArchivo: 101840.58,
+        cantidadMatcheadas: 1,
+        montoMatcheado: 80982.05,
+        cantidadPendientes: 1,
+        montoPendiente: 20858.53,
+        items: itemsMock
+      });
+
+      component.cambiarFiltroConciliacion('TODAS');
+      component.toggleSeleccionarTodosConciliacion();
+      component.abrirBarraMotivoMasivoConc();
+      fixture.detectChanges();
+
+      expect(component.itemsConciliacionSeleccionados.size).toBe(2);
+      expect(component.concCantidadSeleccionadasConSugerencia).toBe(1);
+      expect(component.concTodosFiltradosSeleccionados).toBe(true);
+      expect(component.mostrarBarraMotivoMasivoConc).toBe(true);
+
+      const el: HTMLElement = fixture.nativeElement;
+      expect(el.querySelector('.btn-lote-vincular')?.textContent).toContain('(1)');
+      expect(el.querySelector('.btn-lote-motivo')?.textContent).toContain('(2)');
+      expect(el.querySelector('.btn-lote-externa')?.textContent).toContain('(2)');
+
+      // Clic sobre el mismo filtro activo NO limpia la selección
+      component.cambiarFiltroConciliacion('TODAS');
+      expect(component.itemsConciliacionSeleccionados.size).toBe(2);
+
+      // Cambiar a otro filtro de estado limpia selección, barra masiva y contadores
+      component.cambiarFiltroConciliacion('NO_MATCH');
+      fixture.detectChanges();
+
+      expect(component.itemsConciliacionSeleccionados.size).toBe(0);
+      expect(component.concCantidadSeleccionadasConSugerencia).toBe(0);
+      expect(component.concTodosFiltradosSeleccionados).toBe(false);
+      expect(component.mostrarBarraMotivoMasivoConc).toBe(false);
+      expect(el.querySelector('.btn-lote-vincular')?.textContent).toContain('(0)');
+      expect(el.querySelector('.btn-lote-motivo')?.textContent).toContain('(0)');
+      expect(el.querySelector('.btn-lote-externa')?.textContent).toContain('(0)');
+
+      // Seleccionar en el nuevo filtro muestra solo lo seleccionado ahí y al volver a TODAS vuelve a limpiarse
+      component.toggleSeleccionItemConciliacion('P-1');
+      fixture.detectChanges();
+      expect(component.itemsConciliacionSeleccionados.size).toBe(1);
+      expect(component.concCantidadSeleccionadasConSugerencia).toBe(1);
+      expect(el.querySelector('.btn-lote-motivo')?.textContent).toContain('(1)');
+
+      component.cambiarFiltroConciliacion('TODAS');
+      fixture.detectChanges();
+      expect(component.itemsConciliacionSeleccionados.size).toBe(0);
+      expect(component.concCantidadSeleccionadasConSugerencia).toBe(0);
+      expect(el.querySelector('.btn-lote-motivo')?.textContent).toContain('(0)');
+
+      // Filtros de nivel 2 también limpian la selección
+      component.toggleSeleccionItemConciliacion('M-1');
+      expect(component.itemsConciliacionSeleccionados.size).toBe(1);
+      component.filtroConciliacionFecha = '2026-08-04';
+      component.onCambioFiltroConciliacion();
+      expect(component.itemsConciliacionSeleccionados.size).toBe(0);
+
+      component.toggleSeleccionItemConciliacion('M-1');
+      expect(component.itemsConciliacionSeleccionados.size).toBe(1);
+      component.resetFiltrosConciliacion();
+      expect(component.itemsConciliacionSeleccionados.size).toBe(0);
+    });
+
+    it('debería mostrar Exportar a Excel en Solo matcheadas, Solo no matcheadas y Sin motivo y exportar todos los débitos del filtro sin paginación ni límite', () => {
+      const itemsMock: any[] = [];
+      for (let i = 1; i <= 125; i++) {
+        itemsMock.push({
+          idTemporal: `M-${i}`,
+          estado: 'MATCH_EXACTO',
+          socio: `100/${i}`,
+          paciente: `PACIENTE MATCH ${i}`,
+          fecha: '2026-08-04',
+          codigo: '00060791',
+          descripcion: 'ONDANSETRON',
+          facturado: 1000,
+          debitado: 500,
+          motivoOriginal: 'M1',
+          motivoHomologado: i === 125 ? '' : 'Alta demorada'
+        });
+      }
+      for (let i = 1; i <= 60; i++) {
+        itemsMock.push({
+          idTemporal: `NM-${i}`,
+          estado: 'NO_ENCONTRADO',
+          socio: `200/${i}`,
+          paciente: `PACIENTE NO MATCH ${i}`,
+          fecha: '2026-08-07',
+          codigo: '00050933',
+          descripcion: 'SEVORANE',
+          facturado: 2000,
+          debitado: 1500,
+          motivoOriginal: '',
+          motivoHomologado: i <= 10 ? '' : 'Falta autorización'
+        });
+      }
+
+      (component as any).inicializarVistaConciliacion({
+        nombreArchivo: '405 30-4433.xlsx',
+        codigoCobertura: '405',
+        nombreCobertura: 'ASOCIACION MUTUAL SANCOR SALUD',
+        facturaDetectada: 'FAC B 0030-00004433',
+        totalFilasArchivo: 185,
+        totalDebitadoArchivo: 152500,
+        cantidadMatcheadas: 125,
+        montoMatcheado: 62500,
+        cantidadPendientes: 60,
+        montoPendiente: 90000,
+        items: itemsMock
+      });
+
+      component.itemsPorPaginaConciliacion = 50;
+      const el: HTMLElement = fixture.nativeElement;
+
+      // 1. En TODAS (sin filtro Sin motivo) no se muestra el botón
+      component.cambiarFiltroConciliacion('TODAS');
+      fixture.detectChanges();
+      expect(component.esFiltroConciliacionExportable()).toBe(false);
+      expect(el.querySelector('.btn-lote-exportar-excel')).toBeNull();
+
+      // 2. En Solo matcheadas se muestra con el total real (125), ignorando la paginación de 50 por página
+      component.cambiarFiltroConciliacion('MATCH');
+      fixture.detectChanges();
+      const btnMatch = el.querySelector('.btn-lote-exportar-excel') as HTMLButtonElement;
+      expect(btnMatch).not.toBeNull();
+      expect(btnMatch.disabled).toBe(false);
+      expect(btnMatch.textContent).toContain('Exportar a Excel');
+      expect(btnMatch.textContent).toContain('(125)');
+      expect(component.getItemsConciliacionPaginados().length).toBe(50);
+
+      btnMatch.click();
+      expect(excelServiceSpy.exportarConciliacionDebitos).toHaveBeenCalledTimes(1);
+      const [matchExportados, matchCtx, matchFile] = excelServiceSpy.exportarConciliacionDebitos.mock.calls[0];
+      expect(matchExportados.length).toBe(125);
+      expect(matchCtx.filtroLabel).toBe('Solo matcheadas');
+      expect(matchFile).toContain('solo_matcheadas');
+
+      // 3. En Solo no matcheadas exporta los 60 ítems completos (sin límite de página de 50)
+      excelServiceSpy.exportarConciliacionDebitos.mockClear();
+      component.cambiarFiltroConciliacion('NO_MATCH');
+      fixture.detectChanges();
+      const btnNoMatch = el.querySelector('.btn-lote-exportar-excel') as HTMLButtonElement;
+      expect(btnNoMatch).not.toBeNull();
+      expect(btnNoMatch.textContent).toContain('(60)');
+      btnNoMatch.click();
+      expect(excelServiceSpy.exportarConciliacionDebitos).toHaveBeenCalledTimes(1);
+      const [noMatchExportados, noMatchCtx, noMatchFile] = excelServiceSpy.exportarConciliacionDebitos.mock.calls[0];
+      expect(noMatchExportados.length).toBe(60);
+      expect(noMatchCtx.filtroLabel).toBe('Solo no matcheadas');
+      expect(noMatchFile).toContain('solo_no_matcheadas');
+
+      // 4. En Sin motivo de débito exporta todos los 11 ítems sin motivo (1 match + 10 no match)
+      excelServiceSpy.exportarConciliacionDebitos.mockClear();
+      component.cambiarFiltroConciliacion('SIN_MOTIVO');
+      fixture.detectChanges();
+      const btnSinMotivo = el.querySelector('.btn-lote-exportar-excel') as HTMLButtonElement;
+      expect(btnSinMotivo).not.toBeNull();
+      expect(btnSinMotivo.textContent).toContain('(11)');
+      btnSinMotivo.click();
+      expect(excelServiceSpy.exportarConciliacionDebitos).toHaveBeenCalledTimes(1);
+      const [sinMotivoExportados, sinMotivoCtx, sinMotivoFile] = excelServiceSpy.exportarConciliacionDebitos.mock.calls[0];
+      expect(sinMotivoExportados.length).toBe(11);
+      expect(sinMotivoCtx.filtroLabel).toBe('Sin motivo de débito');
+      expect(sinMotivoFile).toContain('sin_motivo_debito');
+
+      // 5. Si el filtro queda vacío (ej: Solo no matcheadas con 0 ítems), el botón aparece deshabilitado
+      excelServiceSpy.exportarConciliacionDebitos.mockClear();
+      component.resumenConciliacion = {
+        nombreArchivo: 'vacio_pendientes.xlsx',
+        codigoCobertura: '405',
+        nombreCobertura: 'SANCOR',
+        facturaDetectada: 'FAC B 0030-00004433',
+        totalFilasArchivo: 1,
+        totalDebitadoArchivo: 500,
+        cantidadMatcheadas: 1,
+        montoMatcheado: 500,
+        cantidadPendientes: 0,
+        montoPendiente: 0,
+        items: [itemsMock[0]]
+      };
+      component.cambiarFiltroConciliacion('NO_MATCH');
+      fixture.detectChanges();
+      const btnVacio = el.querySelector('.btn-lote-exportar-excel') as HTMLButtonElement;
+      expect(btnVacio).not.toBeNull();
+      expect(btnVacio.disabled).toBe(true);
+      expect(btnVacio.textContent).toContain('(0)');
+      component.exportarConciliacionAExcel();
+      expect(excelServiceSpy.exportarConciliacionDebitos).not.toHaveBeenCalled();
+    });
+
+    it('debería mostrar banner de advertencia cuando el archivo tabular tiene columnas manuales faltantes', () => {
+      component.resumenConciliacion = {
+        nombreArchivo: 'osde_sin_columnas.xlsx',
+        codigoCobertura: '443',
+        nombreCobertura: 'OSDE',
+        facturaDetectada: 'FAC A 0031-00001234',
+        totalFilasArchivo: 1,
+        totalDebitadoArchivo: 500,
+        cantidadMatcheadas: 1,
+        montoMatcheado: 500,
+        cantidadPendientes: 0,
+        montoPendiente: 0,
+        origenTabular: true,
+        columnasFaltantesArchivo: ['Motivo de Débito', 'Importe Refactura'],
+        items: [{
+          idTemporal: 'ITEM-1',
+          estado: 'MATCH_EXACTO',
+          socio: '100/00',
+          paciente: 'PEREZ, JUAN',
+          fecha: '2026-09-10',
+          codigo: '420101',
+          facturado: 1000,
+          debitado: 500,
+          motivoOriginal: 'Texto del financiador',
+          motivoHomologado: ''
+        }]
+      };
+      component.modalConciliacionVisible = true;
+      component.cdr.detectChanges();
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+      const bannerFaltantes = el.querySelector('.banner-contexto-columnas-faltantes');
+      expect(bannerFaltantes).toBeTruthy();
+      expect(bannerFaltantes?.textContent).toContain('Motivo de Débito, Importe Refactura');
+
+      component.resumenConciliacion.columnasFaltantesArchivo = [];
+      component.cdr.detectChanges();
+      fixture.detectChanges();
+      expect(el.querySelector('.banner-contexto-columnas-faltantes')).toBeNull();
+    });
+
+    it('debería mostrar pills Sin Motivo de Débito, Sin Motivo de Refactura y Con Motivo de Refactura y filtrar correctamente', () => {
+      const itSinDebConRef: any = {
+        idTemporal: 'R-1',
+        estado: 'MATCH_EXACTO',
+        socio: '101/00',
+        paciente: 'ALVAREZ, ANA',
+        fecha: '2026-09-10',
+        codigo: '420101',
+        facturado: 1000,
+        debitado: 400,
+        motivoOriginal: '',
+        motivoHomologado: '',
+        motivoRefacturaHomologado: 'Facturado en tiempo y forma'
+      };
+      const itConDebSinRef: any = {
+        idTemporal: 'R-2',
+        estado: 'NO_ENCONTRADO',
+        socio: '102/00',
+        paciente: 'BRUNO, LUIS',
+        fecha: '2026-09-11',
+        codigo: '420102',
+        facturado: 2000,
+        debitado: 800,
+        motivoOriginal: '1.3',
+        motivoHomologado: 'Coseguro no cobrado/ No descontado',
+        motivoRefacturaHomologado: ''
+      };
+      const itConDebConRef: any = {
+        idTemporal: 'R-3',
+        estado: 'MATCH_EXACTO',
+        socio: '103/00',
+        paciente: 'CASTRO, EVA',
+        fecha: '2026-09-12',
+        codigo: '420103',
+        facturado: 1500,
+        debitado: 500,
+        motivoOriginal: '1.5',
+        motivoHomologado: 'Diferencia de coseguro',
+        motivoRefacturaHomologado: 'Ajuste de coseguro mal debitado'
+      };
+
+      component.resumenConciliacion = {
+        nombreArchivo: 'filtros_motivos.xlsx',
+        codigoCobertura: '443',
+        nombreCobertura: 'OSDE',
+        facturaDetectada: 'FAC A 0031-00009999',
+        totalFilasArchivo: 3,
+        totalDebitadoArchivo: 1700,
+        cantidadMatcheadas: 2,
+        montoMatcheado: 900,
+        cantidadPendientes: 1,
+        montoPendiente: 800,
+        items: [itSinDebConRef, itConDebSinRef, itConDebConRef]
+      };
+      component.modalConciliacionVisible = true;
+      component.retomarUltimaConciliacion();
+      component.cdr.detectChanges();
+      fixture.detectChanges();
+
+      expect(component.concCantidadSinMotivo).toBe(1);
+      expect(component.concCantidadSinMotivoRefactura).toBe(1);
+      expect(component.concCantidadConMotivoRefactura).toBe(2);
+
+      const el: HTMLElement = fixture.nativeElement;
+      expect(el.querySelector('.pill-sin-motivo')?.textContent).toContain('Sin Motivo de Débito');
+      expect(el.querySelector('.pill-sin-motivo')?.textContent).toContain('(1)');
+      expect(el.querySelector('.pill-sin-motivo-refactura')?.textContent).toContain('Sin Motivo de Refactura');
+      expect(el.querySelector('.pill-sin-motivo-refactura')?.textContent).toContain('(1)');
+      expect(el.querySelector('.pill-con-motivo-refactura')?.textContent).toContain('Con Motivo de Refactura');
+      expect(el.querySelector('.pill-con-motivo-refactura')?.textContent).toContain('(2)');
+
+      component.cambiarFiltroConciliacion('SIN_MOTIVO');
+      expect(component.getItemsConciliacionFiltrados().map(i => i.idTemporal)).toEqual(['R-1']);
+      expect(component.esFiltroConciliacionExportable()).toBe(true);
+
+      component.cambiarFiltroConciliacion('SIN_MOTIVO_REFACTURA');
+      expect(component.getItemsConciliacionFiltrados().map(i => i.idTemporal)).toEqual(['R-2']);
+      expect(component.esFiltroConciliacionExportable()).toBe(true);
+
+      component.cambiarFiltroConciliacion('CON_MOTIVO_REFACTURA');
+      expect(component.getItemsConciliacionFiltrados().map(i => i.idTemporal)).toEqual(['R-1', 'R-3']);
+      expect(component.esFiltroConciliacionExportable()).toBe(true);
+
+      // Edición inline de refactura actualiza contadores y resultados en vivo
+      component.confirmarEdicionMotivoRefInline(itConDebSinRef, 'Facturado en tiempo y forma');
+      expect(component.concCantidadSinMotivoRefactura).toBe(0);
+      expect(component.concCantidadConMotivoRefactura).toBe(3);
+      expect(component.getItemsConciliacionFiltrados().map(i => i.idTemporal)).toEqual(['R-1', 'R-2', 'R-3']);
+    });
+
+    it('prepararCandidatasFacturaActual debería priorizar prestaciones con valor sobre las de $0 ante empate de puntaje', () => {
+      component.prestaciones = [
+        {
+          id: 101,
+          paciente: 'VAZQUEZ NATALIA',
+          carnet: '111222/0',
+          fecha: '2026-04-08',
+          codigo: '130204',
+          descripcion: 'CIERRE PLASTICO',
+          medico: '',
+          efector: 'CANTARELLI W',
+          cantidad: 1,
+          totalNeto: 0,
+          coseguro: 0,
+          total: 0
+        } as any,
+        {
+          id: 102,
+          paciente: 'VAZQUEZ NATALIA',
+          carnet: '111222/0',
+          fecha: '2026-04-08',
+          codigo: '130204',
+          descripcion: 'CIERRE PLASTICO',
+          medico: '',
+          efector: 'CANTARELLI W',
+          cantidad: 1,
+          totalNeto: 123669,
+          coseguro: 0,
+          total: 123669
+        } as any
+      ];
+
+      component.prepararCandidatasFacturaActual({
+        idTemporal: 'ITEM-1',
+        estado: 'NO_ENCONTRADO',
+        socio: '111222/0',
+        paciente: 'VAZQUEZ NATALIA',
+        fecha: '2026-04-08',
+        codigo: '130204',
+        facturado: 0,
+        debitado: 70000,
+        motivoOriginal: 'Diferencia de criterio médico',
+        motivoHomologado: 'Diferencia de criterio médico'
+      } as any);
+
+      expect(component.candidatasFacturaActual.map(c => c.id)).toEqual([102, 101]);
+      expect(component.candidataFacturaActualSeleccionada?.id).toBe(102);
+    });
+
+    it('Plantilla unificada: debe mostrar alerta roja/amarilla ante HTTP 400 por columnas obligatorias faltantes', () => {
+      vi.spyOn(component, 'puedeImportarArchivoDebitos', 'get').mockReturnValue(true);
+      component.idCabeceraActiva = 9001;
+      const archivo = new File(['dummy'], '443 31-1937.xlsx', {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      });
+      const inputFake = { files: [archivo], value: '443 31-1937.xlsx' } as unknown as HTMLInputElement;
+      const eventFake = { target: inputFake } as unknown as Event;
+
+      vi.spyOn(auditoriaServiceSpy, 'importarArchivoDebitos').mockReturnValue(
+        throwError(() => ({
+          status: 400,
+          error: {
+            message: 'Faltan columnas obligatorias en la plantilla.',
+            columnasFaltantesObligatorias: ['Carnet', 'Fecha'],
+            columnasFaltantesOpcionales: ['COMENTARIO DEBITO']
+          }
+        }))
+      );
+
+      component.onArchivoDebitosSeleccionado(eventFake);
+      fixture.detectChanges();
+
+      expect(component.alertaColumnasObligatorias).toEqual(['Carnet', 'Fecha']);
+      expect(component.alertaColumnasOpcionales).toEqual(['COMENTARIO DEBITO']);
+
+      const el = fixture.nativeElement as HTMLElement;
+      expect(el.querySelector('.alerta-columnas-roja')?.textContent).toContain('Carnet');
+      expect(el.querySelector('.alerta-columnas-roja')?.textContent).toContain('Fecha');
+      expect(el.querySelector('.alerta-columnas-amarilla')?.textContent).toContain('COMENTARIO DEBITO');
+    });
+
+    it('Plantilla unificada: debe mantener banda amarilla de opcionales y descargar plantilla/reporte de errores sin franja inferior', () => {
+      vi.spyOn(component, 'puedeImportarArchivoDebitos', 'get').mockReturnValue(true);
+      component.idCabeceraActiva = 9002;
+      component.tipoBusquedaRealizada = 'FCE';
+      component.busquedaForm.patchValue({ letra: 'A', puntoVenta: '31', numero: '1937' });
+
+      const archivo = new File(['dummy'], '443 31-1937.xlsx', {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      });
+      const inputFake = { files: [archivo], value: '443 31-1937.xlsx' } as unknown as HTMLInputElement;
+      const eventFake = { target: inputFake } as unknown as Event;
+
+      const resumenUnificado: any = {
+        nombreArchivo: '443 31-1937.xlsx',
+        codigoCobertura: '443',
+        nombreCobertura: 'OSDE',
+        facturaDetectada: 'FCE A 0031-00001937',
+        totalFilasArchivo: 5,
+        cantidadSinDebitoOmitidas: 2,
+        totalDebitadoArchivo: 6000,
+        cantidadMatcheadas: 1,
+        montoMatcheado: 1000,
+        cantidadPendientes: 2,
+        montoPendiente: 5000,
+        columnasFaltantesObligatorias: [],
+        columnasFaltantesOpcionales: ['Imp. Refactura', 'MOTIVO REFACTURA'],
+        columnasFaltantesArchivo: ['Imp. Refactura', 'MOTIVO REFACTURA'],
+        erroresFilas: ['Fila 4: Fecha inválida'],
+        avisosFilas: ['Fila 5: Paciente vacío'],
+        items: [
+          {
+            idTemporal: 'M-1', estado: 'MATCH_EXACTO', idPrestacion: 10, filaOrigen: 2,
+            socio: '100', paciente: 'PEREZ JUAN', fecha: '2026-04-01', codigo: '420101',
+            facturado: 1000, debitado: 1000, motivoOriginal: '1.1', motivoHomologado: '1.1',
+            motivoCodigoInvalido: false
+          },
+          {
+            idTemporal: 'A-1', estado: 'AMBIGUO', filaOrigen: 3,
+            socio: '200', paciente: 'GOMEZ ANA', fecha: '2026-04-02', codigo: '420101',
+            facturado: 2000, debitado: 2000, motivoOriginal: '1.4', motivoHomologado: '1.4',
+            motivoCodigoInvalido: false
+          },
+          {
+            idTemporal: 'N-1', estado: 'NO_ENCONTRADO', filaOrigen: 4,
+            socio: '300', paciente: 'RUIZ LUIS', fecha: '2026-04-03', codigo: '420101',
+            facturado: 0, debitado: 3000, motivoOriginal: '99.99', motivoHomologado: '',
+            motivoCodigoInvalido: true, motivoNoMatch: 'Prestación inexistente en factura.'
+          }
+        ]
+      };
+
+      vi.spyOn(auditoriaServiceSpy, 'importarArchivoDebitos').mockReturnValue(of(resumenUnificado));
+      component.onArchivoDebitosSeleccionado(eventFake);
+      fixture.detectChanges();
+
+      expect(component.modalConciliacionVisible).toBe(true);
+      expect(component.concCantidadEmparejadas).toBe(1);
+      expect(component.concCantidadAmbiguas).toBe(1);
+      expect(component.concCantidadSinEmparejar).toBe(1);
+      expect(component.concCantidadCodigosInvalidos).toBe(1);
+      expect(component.concCantidadErroresReporte).toBeGreaterThan(0);
+
+      const el = fixture.nativeElement as HTMLElement;
+      expect(el.querySelector('.conc-contadores-strip')).toBeNull();
+
+      const bannerAmarillo = el.querySelector('.banner-contexto-columnas-faltantes')?.textContent || '';
+      expect(bannerAmarillo).toContain('Imp. Refactura');
+      expect(bannerAmarillo).toContain('MOTIVO REFACTURA');
+
+      // Descarga de reporte de errores desde botón
+      const btnReporte = el.querySelector('.btn-lote-reporte-errores') as HTMLButtonElement;
+      expect(btnReporte).not.toBeNull();
+      btnReporte.click();
+      expect(excelServiceSpy.exportarReporteErroresConciliacion).toHaveBeenCalledTimes(1);
+      const [itemsReporte, ctxReporte] = excelServiceSpy.exportarReporteErroresConciliacion.mock.calls[0];
+      expect(itemsReporte.map((i: any) => i.idTemporal)).toEqual(['A-1', 'N-1']);
+      expect(ctxReporte.erroresFilas).toEqual(['Fila 4: Fecha inválida']);
+
+      // Descarga de plantilla
+      auditoriaServiceSpy.descargarPlantilla = vi.fn().mockReturnValue(of(new Blob(['xlsx'])));
+      const origCreate = URL.createObjectURL;
+      const origRevoke = URL.revokeObjectURL;
+      URL.createObjectURL = vi.fn().mockReturnValue('blob:mock-plantilla');
+      URL.revokeObjectURL = vi.fn();
+      try {
+        component.descargarPlantillaDebitos();
+        expect(auditoriaServiceSpy.descargarPlantilla).toHaveBeenCalledTimes(1);
+      } finally {
+        URL.createObjectURL = origCreate;
+        URL.revokeObjectURL = origRevoke;
+      }
     });
   });
 });

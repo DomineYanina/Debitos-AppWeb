@@ -23,6 +23,7 @@ public class PrestacionCandidataDTO {
     private String facturaComprobante;
     private Long idcabecera;
     private boolean facturaExisteEnDebitos;
+    private boolean esReimputacionOtraFactura;
 
     public PrestacionCandidataDTO() {
     }
@@ -169,5 +170,13 @@ public class PrestacionCandidataDTO {
 
     public void setFacturaExisteEnDebitos(boolean facturaExisteEnDebitos) {
         this.facturaExisteEnDebitos = facturaExisteEnDebitos;
+    }
+
+    public boolean isEsReimputacionOtraFactura() {
+        return esReimputacionOtraFactura;
+    }
+
+    public void setEsReimputacionOtraFactura(boolean esReimputacionOtraFactura) {
+        this.esReimputacionOtraFactura = esReimputacionOtraFactura;
     }
 }

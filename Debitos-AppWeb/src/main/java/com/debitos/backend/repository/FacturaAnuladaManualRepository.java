@@ -54,6 +54,9 @@ public interface FacturaAnuladaManualRepository extends JpaRepository<FacturaAnu
     @Query("SELECT fam.idCabecera FROM FacturaAnuladaManual fam WHERE fam.anulada = true")
     List<Long> findIdsCabeceraAnuladasManual();
 
+    @Query("SELECT fam.idCabecera FROM FacturaAnuladaManual fam WHERE fam.anulada = false")
+    List<Long> findIdsCabeceraDesanuladasManual();
+
     @Query("SELECT fam.idCabecera FROM FacturaAnuladaManual fam WHERE fam.anulada = true AND fam.idCabecera IN :ids")
     List<Long> findIdsCabeceraAnuladasEn(@Param("ids") Collection<Long> ids);
 

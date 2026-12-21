@@ -8748,3 +8748,106 @@ td.text-center .badge-count {
   cursor: not-allowed !important;
   box-shadow: none !important;
 }
+
+/* Botón + Nuevo Motivo (ADMIN) y Modal */
+.motivos-info-alert--with-action {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.btn-nuevo-motivo-admin {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  color: #ffffff;
+  border: 1px solid #1d4ed8;
+  border-radius: 6px;
+  padding: 0.45rem 0.9rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 2px 5px rgba(37, 99, 235, 0.22);
+  transition: all 0.18s ease;
+}
+
+.btn-nuevo-motivo-admin:hover {
+  background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.35);
+}
+
+.modal-nuevo-motivo-box {
+  max-width: 520px;
+  width: 94%;
+}
+
+.modal-nuevo-motivo-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.modal-input-text {
+  width: 100%;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 0.88rem;
+  background: #ffffff;
+  color: #0f172a;
+}
+
+.nuevo-motivo-codigo-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 0.55rem 0.85rem;
+  font-size: 0.85rem;
+}
+
+.nuevo-motivo-codigo-preview .preview-code {
+  font-size: 1rem;
+  color: #1d4ed8;
+  background: #dbeafe;
+  padding: 0.15rem 0.6rem;
+  border-radius: 4px;
+}
+
+.modal-nuevo-motivo-exito {
+  margin-top: 0.75rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 6px;
+  background: #ecfdf5;
+  border: 1px solid #6ee7b7;
+  color: #065f46;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+:host-context([data-theme="dark"]) .modal-input-text {
+  background-color: #0f172a;
+  border-color: #334155;
+  color: #f1f5f9;
+}
+
+:host-context([data-theme="dark"]) .nuevo-motivo-codigo-preview {
+  background-color: #0f172a;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+:host-context([data-theme="dark"]) .nuevo-motivo-codigo-preview .preview-code {
+  background-color: rgba(30, 58, 138, 0.5);
+  color: #93c5fd;
+}
+
+:host-context([data-theme="dark"]) .modal-nuevo-motivo-exito {
+  background-color: rgba(6, 78, 59, 0.45);
+  border-color: rgba(16, 185, 129, 0.45);
+  color: #6ee7b7;
+}

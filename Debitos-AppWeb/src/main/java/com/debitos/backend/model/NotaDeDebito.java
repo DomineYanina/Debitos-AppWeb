@@ -48,7 +48,6 @@ public class NotaDeDebito {
 
     private String usuario;
     private Boolean cargadocompletamente;
-    private Boolean cargarcompletamente;
 
     @Column(name = "fecha_registro")
     private ZonedDateTime fechaRegistro;
@@ -169,14 +168,6 @@ public class NotaDeDebito {
 
     public void setCargadocompletamente(Boolean cargadocompletamente) {
         this.cargadocompletamente = cargadocompletamente;
-    }
-
-    public Boolean getCargarcompletamente() {
-        return cargarcompletamente;
-    }
-
-    public void setCargarcompletamente(Boolean cargarcompletamente) {
-        this.cargarcompletamente = cargarcompletamente;
     }
 
     @PrePersist

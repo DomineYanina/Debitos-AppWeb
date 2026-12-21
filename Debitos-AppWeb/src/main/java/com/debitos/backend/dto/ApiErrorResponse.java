@@ -9,6 +9,8 @@ public class ApiErrorResponse {
     private String path;
     private LocalDateTime timestamp;
     private List<String> errors;
+    private List<String> columnasFaltantesObligatorias;
+    private List<String> columnasFaltantesOpcionales;
 
     public ApiErrorResponse() {
         this.timestamp = LocalDateTime.now();
@@ -67,5 +69,21 @@ public class ApiErrorResponse {
 
     public void setErrors(List<String> errors) {
         this.errors = errors;
+    }
+
+    public List<String> getColumnasFaltantesObligatorias() {
+        return columnasFaltantesObligatorias;
+    }
+
+    public void setColumnasFaltantesObligatorias(List<String> columnasFaltantesObligatorias) {
+        this.columnasFaltantesObligatorias = columnasFaltantesObligatorias;
+    }
+
+    public List<String> getColumnasFaltantesOpcionales() {
+        return columnasFaltantesOpcionales;
+    }
+
+    public void setColumnasFaltantesOpcionales(List<String> columnasFaltantesOpcionales) {
+        this.columnasFaltantesOpcionales = columnasFaltantesOpcionales;
     }
 }

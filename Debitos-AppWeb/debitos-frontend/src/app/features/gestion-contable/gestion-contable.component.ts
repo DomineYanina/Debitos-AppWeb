@@ -9,6 +9,7 @@ import { NotificacionService } from '../../core/services/notificacion.service';
 import {
   CoberturaAliasDTO,
   FacturaPeriodoDTO,
+  FacturaCambiosPeriodoDTO,
   PrestacionConsideracionDTO,
   FacturaAnuladaDTO,
   HistorialAjusteDTO,
@@ -72,6 +73,14 @@ export class GestionContableComponent implements OnInit {
   facturaPeriodoSeleccionada: FacturaPeriodoDTO | null = null;
   nuevoPeriodoMes: string = ''; // "YYYY-MM"
   nuevoPeriodoCorregido: string = ''; // "YYYY-MM-DD" o "DD/MM/YYYY"
+  filtroPeriodoOrigen: string = 'TODOS';
+  filtroPeriodoTipo: string = 'TODOS';
+  filtroPeriodoTexto: string = '';
+  cambiosPeriodoPage: PageResponse<FacturaCambiosPeriodoDTO> | null = null;
+  paginaActualPeriodos: number = 0;
+  tamanoPaginaPeriodos: number = 20;
+  ordenPeriodos: EstadoOrdenTabla = { columna: '', direccion: 'desc', paso: 0 };
+  filasPeriodosExpandidas = new Set<number>();
 
   // 3. Prestaciones a No Considerar
   filtroPrestacionCodigo: string = '';
@@ -126,6 +135,9 @@ export class GestionContableComponent implements OnInit {
   filtroAnuladasTexto: string = '';
   modalDetalleAnulacionVisible: boolean = false;
   detalleAnulacionSeleccionada: FacturaAnuladaDTO | null = null;
+  modalRechazoReversionVisible: boolean = false;
+  motivoRechazoReversion: string = '';
+  rechazandoSolicitudReversion: boolean = false;
 
   // 5. Historial de Ajustes
   filtroHistorialRef: string = '';
@@ -134,7 +146,7 @@ export class GestionContableComponent implements OnInit {
   ordenHistorial: EstadoOrdenTabla = { columna: '', direccion: 'desc', paso: 0 };
 
   ngOnInit(): void {
-    // Procesar posibles queryParams (ej. redirección desde notificación de solicitud de anulación)
+    // Procesar posibles queryParams (ej. redirección desde notificación de solicitud de anulación o reversión)
     this.route.queryParams.subscribe(params => {
       if (params['subSolapa'] === 'anuladas') {
         this.seleccionarSubSolapa('anuladas');
@@ -146,6 +158,13 @@ export class GestionContableComponent implements OnInit {
           this.modalAnulNumero = Number(params['numero']);
           this.buscarDocAAnularModal();
           this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
+        } else if (params['abrirModalDetalle'] === 'true' && params['ptoVta'] && params['numero']) {
+          const tipo = params['tipo'] || 'FC';
+          const letra = params['letra'] || 'A';
+          const ptoVta = Number(params['ptoVta']);
+          const numero = Number(params['numero']);
+          this.cargarDetalleAnulacionDesdeNotificacion(tipo, letra, ptoVta, numero);
+          this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
         }
       }
     });
@@ -153,6 +172,8 @@ export class GestionContableComponent implements OnInit {
     // Precargar coberturas o prestaciones según solapa activa
     if (this.subSolapaActiva === 'coberturas') {
       this.cargarCoberturas();
+    } else if (this.subSolapaActiva === 'periodos') {
+      this.cargarCambiosPeriodo();
     } else if (this.subSolapaActiva === 'prestaciones') {
       this.cargarPrestaciones();
     }
@@ -164,6 +185,8 @@ export class GestionContableComponent implements OnInit {
 
     if (sub === 'coberturas' && !this.coberturasPage) {
       this.cargarCoberturas();
+    } else if (sub === 'periodos' && !this.cambiosPeriodoPage) {
+      this.cargarCambiosPeriodo();
     } else if (sub === 'prestaciones' && !this.prestacionesPage) {
       this.cargarPrestaciones();
     } else if (sub === 'anuladas' && !this.facturasAnuladasPage) {
@@ -410,7 +433,7 @@ export class GestionContableComponent implements OnInit {
         this.facturaPeriodoSeleccionada = null;
         this.nuevoPeriodoMes = '';
         this.nuevoPeriodoCorregido = '';
-        this.mostrarError('No se encontró ninguna factura coincidente en el sistema.');
+        this.mostrarError(err?.error?.message || 'No se encontró ninguna factura coincidente en el sistema.');
         this.cdr.markForCheck();
       }
     });
@@ -452,6 +475,7 @@ export class GestionContableComponent implements OnInit {
           'Período Contable Actualizado',
           `El período contable del comprobante <strong>${comp}</strong> ha sido modificado exitosamente a <strong>${this.formatearFechaSimple(actualizado.periodoCorregido)}</strong>.`
         );
+        this.cargarCambiosPeriodo(this.paginaActualPeriodos);
         this.cdr.markForCheck();
       },
       error: (err) => {
@@ -460,6 +484,61 @@ export class GestionContableComponent implements OnInit {
         this.cdr.markForCheck();
       }
     });
+  }
+
+  cargarCambiosPeriodo(pagina: number = 0): void {
+    this.cargando = true;
+    this.paginaActualPeriodos = pagina;
+
+    this.contableService.listarCambiosPeriodo(
+      this.filtroPeriodoOrigen,
+      this.filtroPeriodoTipo,
+      this.filtroPeriodoTexto,
+      this.paginaActualPeriodos,
+      this.tamanoPaginaPeriodos,
+      this.ordenPeriodos.columna || undefined,
+      this.ordenPeriodos.columna ? this.ordenPeriodos.direccion : undefined
+    ).subscribe({
+      next: (page) => {
+        if (page.content.length === 0 && pagina > 0 && page.totalPages > 0) {
+          this.cargarCambiosPeriodo(page.totalPages - 1);
+          return;
+        }
+        this.cambiosPeriodoPage = page;
+        this.filasPeriodosExpandidas.clear();
+        this.cargando = false;
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.cargando = false;
+        this.mostrarError('Error al consultar el historial de cambios de período.');
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  buscarCambiosPeriodoConFiltro(): void {
+    this.cargarCambiosPeriodo(0);
+  }
+
+  limpiarFiltroCambiosPeriodo(): void {
+    this.filtroPeriodoOrigen = 'TODOS';
+    this.filtroPeriodoTipo = 'TODOS';
+    this.filtroPeriodoTexto = '';
+    this.cargarCambiosPeriodo(0);
+  }
+
+  toggleExpandirPeriodo(idCabecera: number): void {
+    if (this.filasPeriodosExpandidas.has(idCabecera)) {
+      this.filasPeriodosExpandidas.delete(idCabecera);
+    } else {
+      this.filasPeriodosExpandidas.add(idCabecera);
+    }
+    this.cdr.markForCheck();
+  }
+
+  estaPeriodoExpandido(idCabecera: number): boolean {
+    return this.filasPeriodosExpandidas.has(idCabecera);
   }
 
   // =========================================================================
@@ -629,6 +708,7 @@ export class GestionContableComponent implements OnInit {
           `La anulación manual del comprobante <strong>${comp}</strong> ha sido revertida exitosamente. El documento vuelve a computar en el Tablero de Control.`
         );
         this.cargarFacturasAnuladas(this.paginaActualAnuladas);
+        this.notificacionService.cargarNotificaciones();
         this.cdr.markForCheck();
       },
       error: (err) => {
@@ -686,6 +766,93 @@ export class GestionContableComponent implements OnInit {
     const id = this.detalleAnulacionSeleccionada.idCabecera;
     this.cerrarModalDetalleAnulacion();
     this.cambiarAnulacion(id, false);
+  }
+
+  cargarDetalleAnulacionDesdeNotificacion(tipo: string, letra: string, ptoVta: number, numero: number): void {
+    this.limpiarMensajes();
+    this.cargando = true;
+    this.contableService.buscarFacturaParaAnulacion(tipo, letra, ptoVta, numero).subscribe({
+      next: (dto) => {
+        this.cargando = false;
+        this.facturaAnulacionSeleccionada = dto;
+        if (dto.anulada) {
+          this.abrirModalDetalleAnulacion(dto);
+        } else {
+          this.mostrarExito(`El comprobante ${this.formatearComprobante(dto)} ya se encuentra activo (su anulación fue revertida previamente).`);
+        }
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.cargando = false;
+        this.mostrarError('No se encontró el comprobante referenciado en la notificación.');
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  abrirModalRechazoReversion(): void {
+    this.motivoRechazoReversion = '';
+    this.rechazandoSolicitudReversion = false;
+    this.modalRechazoReversionVisible = true;
+    this.cdr.markForCheck();
+  }
+
+  cerrarModalRechazoReversion(): void {
+    this.modalRechazoReversionVisible = false;
+    this.motivoRechazoReversion = '';
+    this.rechazandoSolicitudReversion = false;
+    this.cdr.markForCheck();
+  }
+
+  confirmarRechazarSolicitudReversion(): void {
+    if (!this.detalleAnulacionSeleccionada) return;
+    this.rechazandoSolicitudReversion = true;
+    const doc = this.detalleAnulacionSeleccionada;
+    const idNotif = doc.idNotificacionSolicitudReversion;
+    const tipo = doc.tipo || 'FC';
+    const letra = doc.letra || 'A';
+    const ptovta = Number(doc.ptovta || 0);
+    const numero = Number(doc.numero || 0);
+    const motivo = this.motivoRechazoReversion ? this.motivoRechazoReversion.trim() : '';
+
+    this.notificacionService.rechazarSolicitudReversionAnulacion({
+      idNotificacion: idNotif,
+      tipoDoc: tipo,
+      letraDoc: letra,
+      puntoVenta: ptovta,
+      numero: numero,
+      motivoRechazo: motivo
+    }).subscribe({
+      next: () => {
+        this.rechazandoSolicitudReversion = false;
+        if (this.facturaAnulacionSeleccionada && this.facturaAnulacionSeleccionada.idCabecera === doc.idCabecera) {
+          this.facturaAnulacionSeleccionada = {
+            ...this.facturaAnulacionSeleccionada,
+            tieneSolicitudReversion: false,
+            idNotificacionSolicitudReversion: null,
+            usuarioSolicitanteReversion: null,
+            motivoSolicitudReversion: null
+          };
+        }
+        this.cerrarModalRechazoReversion();
+        this.cerrarModalDetalleAnulacion();
+        const docRef = `${tipo} ${letra} ${('0000' + ptovta).slice(-4)}-${('00000000' + numero).slice(-8)}`;
+        this.mostrarExito(`Se rechazó la solicitud de anulación errónea del comprobante ${docRef}.`);
+        this.mostrarModalExito(
+          'Solicitud de Reversión Rechazada',
+          `La solicitud por anulación errónea para el documento <strong>${docRef}</strong> ha sido rechazada. El comprobante continúa anulado y se notificó al operador.`
+        );
+        this.cargarFacturasAnuladas(this.paginaActualAnuladas);
+        this.notificacionService.cargarNotificaciones();
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.rechazandoSolicitudReversion = false;
+        console.error('Error al rechazar solicitud de reversión:', err);
+        this.mostrarError('No se pudo rechazar la solicitud de reversión. Por favor intente nuevamente.');
+        this.cdr.markForCheck();
+      }
+    });
   }
 
   abrirModalConFactura(fa: FacturaAnuladaDTO): void {
@@ -903,6 +1070,7 @@ export class GestionContableComponent implements OnInit {
           `La solicitud de anulación para el documento <strong>${docRef}</strong> ha sido rechazada exitosamente. Se notificó al operador solicitante.`
         );
         this.cargarFacturasAnuladas(this.paginaActualAnuladas);
+        this.notificacionService.cargarNotificaciones();
         this.cdr.markForCheck();
       },
       error: (err) => {
@@ -996,7 +1164,7 @@ export class GestionContableComponent implements OnInit {
   // Ordenamiento Unificado de Tablas (ciclo de 3 clics: asc/desc -> invierte -> natural)
   // =========================================================================
 
-  ordenarTabla(tabla: 'coberturas' | 'prestaciones' | 'anuladas' | 'historial', columna: string): void {
+  ordenarTabla(tabla: 'coberturas' | 'periodos' | 'prestaciones' | 'anuladas' | 'historial', columna: string): void {
     const estado = this.obtenerEstadoOrden(tabla);
     if (estado.columna === columna) {
       if (estado.paso === 1) {
@@ -1010,12 +1178,16 @@ export class GestionContableComponent implements OnInit {
     } else {
       estado.columna = columna;
       estado.paso = 1;
-      const esDescPorDefecto = columna === 'fecha' || columna === 'fechaHora' || columna === 'importe';
+      const esDescPorDefecto = columna === 'fecha' || columna === 'fechaHora' || columna === 'fechaCambio'
+        || columna === 'periodoOriginal' || columna === 'periodoAnterior' || columna === 'periodoNuevo'
+        || columna === 'totalCambios' || columna === 'importe';
       estado.direccion = esDescPorDefecto ? 'desc' : 'asc';
     }
 
     if (tabla === 'coberturas') {
       this.cargarCoberturas(0);
+    } else if (tabla === 'periodos') {
+      this.cargarCambiosPeriodo(0);
     } else if (tabla === 'prestaciones') {
       this.cargarPrestaciones(0);
     } else if (tabla === 'anuladas') {
@@ -1030,9 +1202,10 @@ export class GestionContableComponent implements OnInit {
     return estado.direccion === 'asc' ? '▲' : '▼';
   }
 
-  private obtenerEstadoOrden(tabla: 'coberturas' | 'prestaciones' | 'anuladas' | 'historial'): EstadoOrdenTabla {
+  private obtenerEstadoOrden(tabla: 'coberturas' | 'periodos' | 'prestaciones' | 'anuladas' | 'historial'): EstadoOrdenTabla {
     switch (tabla) {
       case 'coberturas': return this.ordenCoberturas;
+      case 'periodos': return this.ordenPeriodos;
       case 'prestaciones': return this.ordenPrestaciones;
       case 'anuladas': return this.ordenAnuladas;
       case 'historial': return this.ordenHistorial;
@@ -1134,17 +1307,25 @@ export class GestionContableComponent implements OnInit {
         }
 
         case 'periodos': {
-          this.contableService.listarFacturasPeriodoCorregido(0, 10000).subscribe({
+          this.contableService.listarCambiosPeriodo(
+            this.filtroPeriodoOrigen,
+            this.filtroPeriodoTipo,
+            this.filtroPeriodoTexto,
+            0,
+            10000,
+            this.ordenPeriodos.columna || undefined,
+            this.ordenPeriodos.columna ? this.ordenPeriodos.direccion : undefined
+          ).subscribe({
             next: async (res) => {
               try {
                 if (!res.content || res.content.length === 0) {
-                  this.mostrarError('No hay facturas con período corregido para exportar.');
+                  this.mostrarError('No hay facturas con cambios de período para exportar.');
                   this.cargando = false;
                   this.cdr.markForCheck();
                   return;
                 }
-                const filename = `gestion_periodos_corregidos_${timestamp}.xlsx`;
-                await this.excelExportService.exportarGestionPeriodos(res.content, filename);
+                const filename = `gestion_periodos_facturas_${timestamp}.xlsx`;
+                await this.excelExportService.exportarCambiosPeriodo(res.content, filename);
                 this.mostrarExito('Archivo Excel de Períodos de Facturas generado exitosamente.');
               } catch (e) {
                 this.mostrarError('Error al generar el archivo Excel de Períodos.');
@@ -1154,7 +1335,7 @@ export class GestionContableComponent implements OnInit {
               }
             },
             error: () => {
-              this.mostrarError('Error al consultar facturas con período corregido para exportar.');
+              this.mostrarError('Error al consultar cambios de período para exportar.');
               this.cargando = false;
               this.cdr.markForCheck();
             }

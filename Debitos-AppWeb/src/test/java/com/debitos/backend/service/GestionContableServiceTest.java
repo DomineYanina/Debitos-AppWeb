@@ -4,13 +4,16 @@ import com.debitos.backend.dto.contable.CambiarAnulacionRequest;
 import com.debitos.backend.dto.contable.CambiarEstadoPrestacionRequest;
 import com.debitos.backend.dto.contable.CorregirPeriodoRequest;
 import com.debitos.backend.dto.contable.FacturaAnuladaDTO;
+import com.debitos.backend.dto.contable.FacturaCambiosPeriodoDTO;
 import com.debitos.backend.dto.contable.FacturaPeriodoDTO;
 import com.debitos.backend.dto.contable.PrestacionConsideracionDTO;
 import com.debitos.backend.model.Cabecera;
 import com.debitos.backend.model.CoberturaAlias;
 import com.debitos.backend.model.FacturaAnuladaManual;
+import com.debitos.backend.model.FacturaPeriodoCorregido;
 import com.debitos.backend.model.HistorialAjustesContabilidad;
 import com.debitos.backend.model.PrestacionConsideracion;
+import com.debitos.backend.model.TipoOperacion;
 import com.debitos.backend.repository.CabeceraRepository;
 import com.debitos.backend.repository.CoberturaAliasRepository;
 import com.debitos.backend.repository.FacturaAnuladaManualRepository;
@@ -32,6 +35,7 @@ import org.springframework.data.domain.Sort;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -51,6 +55,7 @@ class GestionContableServiceTest {
     @Mock private FacturaAnuladaManualRepository facturaAnuladaManualRepository;
     @Mock private CabeceraRepository cabeceraRepository;
     @Mock private MaterializedViewRefreshService materializedViewRefreshService;
+    @Mock private NotificacionService notificacionService;
 
     @InjectMocks
     private GestionContableService service;
@@ -629,5 +634,148 @@ class GestionContableServiceTest {
 
         FacturaPeriodoDTO dtoDMY = service.guardarPeriodoCorregido(reqDMY, "testUser");
         assertEquals(LocalDate.of(2026, 6, 1), dtoDMY.getPeriodoCorregido());
+    }
+
+    @Test
+    @DisplayName("cambiarEstadoAnulacionManual: al revertir (anulada=false) completa solicitudes de reversión pendientes")
+    void testCambiarEstadoAnulacionManual_RevertirCompletaSolicitudReversion() {
+        Cabecera cab = new Cabecera();
+        cab.setId(950L);
+        cab.setTipo("FC");
+        cab.setLetra("A");
+        cab.setPtovta(30);
+        cab.setNumero(2153);
+
+        FacturaAnuladaManual fam = new FacturaAnuladaManual(cab, true);
+        fam.setIdCabecera(950L);
+
+        when(cabeceraRepository.findById(950L)).thenReturn(Optional.of(cab));
+        when(facturaAnuladaManualRepository.findByIdCabecera(950L)).thenReturn(Optional.of(fam));
+
+        CambiarAnulacionRequest req = new CambiarAnulacionRequest();
+        req.setIdCabecera(950L);
+        req.setAnulada(false);
+
+        FacturaAnuladaDTO dto = service.cambiarEstadoAnulacionManual(req, "ErnestoDiaz");
+
+        assertFalse(dto.isAnulada());
+        verify(facturaAnuladaManualRepository).save(argThat(saved ->
+                Boolean.FALSE.equals(saved.getAnulada()) && saved.getIdCabeceraAnulador() == null
+        ));
+        verify(notificacionService).completarSolicitudesReversionParaDocumento("FC", "A", 30, 2153, "ErnestoDiaz");
+    }
+
+    @Test
+    @DisplayName("buscarFacturaParaAnulacion: documento desanulado explícitamente (anulada=false) se retorna activo")
+    void testBuscarFacturaParaAnulacion_DesanuladoManualEsActivo() {
+        Cabecera cab = new Cabecera();
+        cab.setId(960L);
+        cab.setTipo("FC");
+        cab.setLetra("A");
+        cab.setPtovta(30);
+        cab.setNumero(2200);
+
+        FacturaAnuladaManual fam = new FacturaAnuladaManual(cab, false);
+        fam.setIdCabecera(960L);
+
+        when(cabeceraRepository.findByTipoAndLetraAndPtovtaAndNumero("FC", "A", 30, 2200))
+                .thenReturn(Optional.of(cab));
+        when(facturaAnuladaManualRepository.findByIdCabecera(960L)).thenReturn(Optional.of(fam));
+        when(notificacionService.buscarSolicitudAnulacionActiva("FC", "A", 30, 2200)).thenReturn(Optional.empty());
+
+        FacturaAnuladaDTO dto = service.buscarFacturaParaAnulacion("FC", "A", 30, 2200);
+
+        assertNotNull(dto);
+        assertFalse(dto.isAnulada());
+        assertNull(dto.getOrigenAnulacion());
+    }
+
+    @Test
+    @DisplayName("buscarFacturaParaPeriodo y guardarPeriodoCorregido: rechazan comprobantes que no son facturas")
+    void testPeriodos_RechazaNoFacturas() {
+        assertThrows(IllegalArgumentException.class, () ->
+                service.buscarFacturaParaPeriodo("NC", "A", 30, 1234));
+
+        Cabecera nc = new Cabecera();
+        nc.setId(970L);
+        nc.setTipo("NC");
+        nc.setLetra("A");
+        nc.setPtovta(30);
+        nc.setNumero(1234);
+        when(cabeceraRepository.findById(970L)).thenReturn(Optional.of(nc));
+
+        CorregirPeriodoRequest req = new CorregirPeriodoRequest();
+        req.setIdCabecera(970L);
+        req.setPeriodoCorregido("2026-05-01");
+
+        assertThrows(IllegalArgumentException.class, () ->
+                service.guardarPeriodoCorregido(req, "testUser"));
+    }
+
+    @Test
+    @DisplayName("listarCambiosPeriodoFacturas: agrupa una fila por factura con su historial expandible y excluye no-facturas")
+    void testListarCambiosPeriodoFacturas_AgrupaYExcluyeNoFacturas() {
+        Cabecera fc = new Cabecera();
+        fc.setId(100L);
+        fc.setTipo("FAC");
+        fc.setLetra("A");
+        fc.setPtovta(30);
+        fc.setNumero(4433);
+        fc.setCobertura("OSDE");
+        fc.setCodigoCobertura("443");
+        fc.setDebe(new BigDecimal("150000.00"));
+        fc.setPeriodo(LocalDate.of(2026, 2, 1));
+
+        Cabecera nc = new Cabecera();
+        nc.setId(200L);
+        nc.setTipo("NC");
+        nc.setLetra("A");
+        nc.setPtovta(30);
+        nc.setNumero(999);
+
+        TipoOperacion opSync = new TipoOperacion("PERIODO_SINCRONIZACION", "Actualización automática");
+        TipoOperacion opManual = new TipoOperacion("PERIODO_CORRECCION", "Corrección manual");
+
+        HistorialAjustesContabilidad ev1 = new HistorialAjustesContabilidad(
+                opSync, 100L, "FAC A 0030-00004433 (ID: 100)", "2026-01-01", "2026-02-01", "SISTEMA_AUTO");
+        ev1.setId(1L);
+        ev1.setFechaHora(ZonedDateTime.now().minusDays(2));
+
+        HistorialAjustesContabilidad ev2 = new HistorialAjustesContabilidad(
+                opManual, 100L, "FAC A 0030-00004433 (ID: 100)", "2026-02-01", "2026-03-01", "Yanina");
+        ev2.setId(2L);
+        ev2.setFechaHora(ZonedDateTime.now().minusHours(1));
+
+        HistorialAjustesContabilidad evNc = new HistorialAjustesContabilidad(
+                opSync, 200L, "NC A 0030-00000999 (ID: 200)", "2026-01-01", "2026-04-01", "SISTEMA_AUTO");
+        evNc.setId(3L);
+        evNc.setFechaHora(ZonedDateTime.now());
+
+        when(historialRepository.findByTipoOperacionCodigoInOrderByFechaHoraDesc(any()))
+                .thenReturn(List.of(evNc, ev2, ev1));
+        when(cabeceraRepository.findAllById(any())).thenReturn(List.of(fc, nc));
+        FacturaPeriodoCorregido fpc = new FacturaPeriodoCorregido(fc, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 3, 1));
+        fpc.setIdCabecera(100L);
+        when(facturaPeriodoCorregidoRepository.findAllById(any())).thenReturn(List.of(fpc));
+
+        Page<FacturaCambiosPeriodoDTO> page = service.listarCambiosPeriodoFacturas(
+                "TODOS", "TODOS", null, 0, 20, null, null);
+
+        assertEquals(1, page.getTotalElements());
+        FacturaCambiosPeriodoDTO item = page.getContent().get(0);
+        assertEquals(100L, item.getIdCabecera());
+        assertEquals("MANUAL", item.getUltimoOrigen());
+        assertEquals("Yanina", item.getUltimoUsuario());
+        assertEquals(LocalDate.of(2026, 1, 1), item.getPeriodoOriginal());
+        assertEquals(LocalDate.of(2026, 2, 1), item.getPeriodoAnterior());
+        assertEquals(LocalDate.of(2026, 3, 1), item.getPeriodoNuevo());
+        assertEquals(2, item.getTotalCambios());
+        assertEquals(2, item.getCambios().size());
+        assertEquals("SINCRONIZACION", item.getCambios().get(1).getOrigen());
+
+        // Filtro por origen SINCRONIZACION no devuelve la factura cuyo último cambio fue MANUAL
+        Page<FacturaCambiosPeriodoDTO> soloSync = service.listarCambiosPeriodoFacturas(
+                "SINCRONIZACION", "TODOS", null, 0, 20, null, null);
+        assertEquals(0, soloSync.getTotalElements());
     }
 }

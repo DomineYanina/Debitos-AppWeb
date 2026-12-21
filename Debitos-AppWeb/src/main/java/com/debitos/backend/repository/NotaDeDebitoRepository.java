@@ -23,6 +23,9 @@ public interface NotaDeDebitoRepository extends JpaRepository<NotaDeDebito, Inte
 
     List<NotaDeDebito> findByCabecera_Id(Long idCabecera);
 
+    @Query(value = "SELECT CASE WHEN EXISTS (SELECT 1 FROM notadedebito WHERE idcabecera = :idCabecera) THEN true ELSE false END", nativeQuery = true)
+    boolean existsByCabeceraId(@Param("idCabecera") Long idCabecera);
+
     List<NotaDeDebito> findByCabecera_IdIn(java.util.Collection<Long> idCabeceras);
 
     @Query("SELECT DISTINCT nd.cabecera.id FROM NotaDeDebito nd WHERE nd.cabecera.id IN :idCabeceras")

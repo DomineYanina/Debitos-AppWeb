@@ -3,6 +3,7 @@ package com.debitos.backend.model;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Set;
 
 @Entity
 @Table(name = "cabecera")
@@ -72,10 +73,17 @@ public class Cabecera implements CabeceraBase {
         asignarPeriodoRecibo();
     }
 
+    public static final Set<String> TIPOS_FACTURA_CONTABLE = Set.of("FAC", "FC", "FCE", "FR", "FCA", "FCB");
+
     public static boolean esFactura(String tipo) {
         if (tipo == null) return false;
         String t = tipo.trim().toUpperCase();
         return "FAC".equals(t) || "FC".equals(t) || "FCE".equals(t) || "FR".equals(t);
+    }
+
+    public static boolean esFacturaContable(String tipo) {
+        if (tipo == null) return false;
+        return TIPOS_FACTURA_CONTABLE.contains(tipo.trim().toUpperCase());
     }
 
     private void asignarPeriodoRecibo() {

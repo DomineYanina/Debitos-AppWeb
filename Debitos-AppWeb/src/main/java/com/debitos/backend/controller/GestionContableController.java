@@ -89,6 +89,19 @@ public class GestionContableController {
         return ResponseEntity.ok(gestionContableService.listarFacturasPeriodoCorregido(pageable));
     }
 
+    @GetMapping("/periodos/cambios")
+    public ResponseEntity<Page<FacturaCambiosPeriodoDTO>> listarCambiosPeriodoFacturas(
+            @RequestParam(required = false) String origen,
+            @RequestParam(required = false) String tipo,
+            @RequestParam(required = false) String filtro,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false, defaultValue = "desc") String sortDir) {
+        return ResponseEntity.ok(gestionContableService.listarCambiosPeriodoFacturas(
+                origen, tipo, filtro, page, size, sortBy, sortDir));
+    }
+
     // =========================================================================
     // 3. Prestaciones a No Considerar
     // =========================================================================

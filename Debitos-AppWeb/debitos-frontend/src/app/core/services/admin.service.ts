@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
@@ -10,7 +10,17 @@ import {
   ComprobanteSinAsociar,
   EstadoSincronizacionPrestaciones,
   PrevisualizacionPrestaciones,
-  ResumenSincronizacionPrestaciones
+  ResumenSincronizacionPrestaciones,
+  ResumenRefrescoPrestaciones,
+  ModificacionLote,
+  ModificacionDetalle,
+  EstadoEquivalenciasCodigo,
+  EquivalenciaCodigoPrestacion,
+  EquivalenciaCodigoRequest,
+  ResumenSincronizacionEquivalencias,
+  FiltrosDisponiblesDebitos,
+  FiltroExtraccionDebitos,
+  ResumenExtraccionDebitos
 } from '../models/admin.model';
 
 @Injectable({
@@ -20,6 +30,8 @@ export class AdminService {
   private http = inject(HttpClient);
   private apiUrl = `${environment.apiUrl}/api/admin/sincronizacion`;
   private apiPrestacionesUrl = `${environment.apiUrl}/api/admin/prestaciones`;
+  private apiEquivalenciasUrl = `${environment.apiUrl}/api/admin/equivalencias-codigos`;
+  private apiReportesUrl = `${environment.apiUrl}/api/admin/reportes`;
 
   /**
    * Obtiene el estado actual de sincronización, salud de conexión a Gestión y métricas operativas.
@@ -100,7 +112,7 @@ export class AdminService {
   /**
    * Previsualiza prestaciones candidatas a migrar a amb_liquidado.
    */
-  previsualizarPrestaciones(anio?: number, limite?: number, tipo?: string): Observable<PrevisualizacionPrestaciones> {
+  previsualizarPrestaciones(anio?: number, limite?: number, tipo?: string, soloReimputaciones: boolean = false): Observable<PrevisualizacionPrestaciones> {
     let params = new HttpParams();
     if (anio) {
       params = params.set('anio', anio.toString());
@@ -110,6 +122,9 @@ export class AdminService {
     }
     if (tipo && tipo !== 'TODOS') {
       params = params.set('tipo', tipo.trim());
+    }
+    if (soloReimputaciones) {
+      params = params.set('soloReimputaciones', 'true');
     }
     return this.http.get<PrevisualizacionPrestaciones>(`${this.apiPrestacionesUrl}/previsualizar`, { params });
   }
@@ -134,5 +149,176 @@ export class AdminService {
       params = params.set('anio', anio.toString());
     }
     return this.http.post<any>(`${this.apiPrestacionesUrl}/reconciliar-cabecera`, {}, { params });
+  }
+
+  /**
+   * Simula (dryRun=true) o aplica (dryRun=false) la detección y actualización de cambios desde Gestión
+   * para el año indicado (y opcionalmente un mes específico).
+   */
+  refrescarCambiosPrestaciones(
+    anio?: number,
+    dryRun: boolean = true,
+    mes?: number | null
+  ): Observable<ResumenRefrescoPrestaciones> {
+    let params = new HttpParams().set('dryRun', dryRun ? 'true' : 'false');
+    if (anio) {
+      params = params.set('anio', anio.toString());
+    }
+    if (mes && mes >= 1 && mes <= 12) {
+      params = params.set('mes', mes.toString());
+    }
+    return this.http.post<ResumenRefrescoPrestaciones>(`${this.apiPrestacionesUrl}/refrescar-cambios`, {}, { params });
+  }
+
+  /**
+   * Simula (dryRun=true) o aplica (dryRun=false) el refresco de prestaciones desde Gestión para una factura puntual.
+   */
+  refrescarFacturaDesdeGestion(idCabecera: number, dryRun: boolean = false): Observable<ResumenRefrescoPrestaciones> {
+    const params = new HttpParams().set('dryRun', dryRun ? 'true' : 'false');
+    return this.http.post<ResumenRefrescoPrestaciones>(`${this.apiPrestacionesUrl}/refrescar-factura/${idCabecera}`, {}, { params });
+  }
+
+  /**
+   * Obtiene el historial de ejecuciones de modificación sobre amb_liquidado.
+   */
+  obtenerHistorialModificaciones(filtros?: {
+    fechaDesde?: string;
+    fechaHasta?: string;
+    origen?: string;
+    idCabecera?: number | null;
+    soloConAlertas?: boolean;
+    limite?: number;
+  }): Observable<ModificacionLote[]> {
+    let params = new HttpParams();
+    if (filtros?.fechaDesde) {
+      params = params.set('fechaDesde', filtros.fechaDesde);
+    }
+    if (filtros?.fechaHasta) {
+      params = params.set('fechaHasta', filtros.fechaHasta);
+    }
+    if (filtros?.origen && filtros.origen !== 'TODOS') {
+      params = params.set('origen', filtros.origen);
+    }
+    if (filtros?.idCabecera && filtros.idCabecera > 0) {
+      params = params.set('idCabecera', filtros.idCabecera.toString());
+    }
+    if (filtros?.soloConAlertas) {
+      params = params.set('soloConAlertas', 'true');
+    }
+    if (filtros?.limite) {
+      params = params.set('limite', filtros.limite.toString());
+    }
+    return this.http.get<ModificacionLote[]>(`${this.apiPrestacionesUrl}/modificaciones`, { params });
+  }
+
+  /**
+   * Obtiene el detalle campo por campo de una corrida de modificaciones.
+   */
+  obtenerDetalleModificacion(
+    idModificacion: number,
+    estado?: string,
+    tipoModificacion?: string,
+    idCabecera?: number | null
+  ): Observable<ModificacionDetalle[]> {
+    let params = new HttpParams();
+    if (estado && estado !== 'TODOS') {
+      params = params.set('estado', estado);
+    }
+    if (tipoModificacion && tipoModificacion !== 'TODOS') {
+      params = params.set('tipoModificacion', tipoModificacion);
+    }
+    if (idCabecera && idCabecera > 0) {
+      params = params.set('idCabecera', idCabecera.toString());
+    }
+    return this.http.get<ModificacionDetalle[]>(`${this.apiPrestacionesUrl}/modificaciones/${idModificacion}`, { params });
+  }
+
+  /**
+   * Sanea únicamente campos monetarios de prestaciones de Internados en $0 desde Gestión,
+   * preservando códigos internos de la clínica y excluyendo filas con NC/ND.
+   */
+  refrescarImportesInternadosCero(anio?: number): Observable<ResumenRefrescoPrestaciones> {
+    let params = new HttpParams();
+    if (anio) {
+      params = params.set('anio', anio.toString());
+    }
+    return this.http.post<ResumenRefrescoPrestaciones>(`${this.apiPrestacionesUrl}/refrescar-importes-internados`, {}, { params });
+  }
+
+  /**
+   * Obtiene métricas del catálogo local de equivalencias de códigos (Opción B).
+   */
+  obtenerEstadoEquivalenciasCodigos(): Observable<EstadoEquivalenciasCodigo> {
+    return this.http.get<EstadoEquivalenciasCodigo>(`${this.apiEquivalenciasUrl}/estado`);
+  }
+
+  /**
+   * Lista equivalencias activas de códigos filtradas por cobertura, texto y origen.
+   */
+  listarEquivalenciasCodigos(filtros?: {
+    codigoCobertura?: string;
+    busqueda?: string;
+    origen?: string;
+    limite?: number;
+  }): Observable<EquivalenciaCodigoPrestacion[]> {
+    let params = new HttpParams();
+    if (filtros?.codigoCobertura && filtros.codigoCobertura.trim()) {
+      params = params.set('codigoCobertura', filtros.codigoCobertura.trim());
+    }
+    if (filtros?.busqueda && filtros.busqueda.trim()) {
+      params = params.set('busqueda', filtros.busqueda.trim());
+    }
+    if (filtros?.origen && filtros.origen !== 'TODOS') {
+      params = params.set('origen', filtros.origen);
+    }
+    if (filtros?.limite) {
+      params = params.set('limite', filtros.limite.toString());
+    }
+    return this.http.get<EquivalenciaCodigoPrestacion[]>(this.apiEquivalenciasUrl, { params });
+  }
+
+  /**
+   * Crea o actualiza una equivalencia manual de código de prestación.
+   */
+  guardarEquivalenciaCodigoManual(payload: EquivalenciaCodigoRequest): Observable<EquivalenciaCodigoPrestacion> {
+    return this.http.post<EquivalenciaCodigoPrestacion>(this.apiEquivalenciasUrl, payload);
+  }
+
+  /**
+   * Elimina (desactiva) una equivalencia de código de prestación por ID.
+   */
+  eliminarEquivalenciaCodigo(id: number): Observable<{ mensaje: string }> {
+    return this.http.delete<{ mensaje: string }>(`${this.apiEquivalenciasUrl}/${id}`);
+  }
+
+  /**
+   * Sincroniza las equivalencias desde Gestión (nom_conv_relaciones) preservando reglas MANUAL.
+   */
+  sincronizarEquivalenciasCodigos(): Observable<ResumenSincronizacionEquivalencias> {
+    return this.http.post<ResumenSincronizacionEquivalencias>(`${this.apiEquivalenciasUrl}/sincronizar`, {});
+  }
+
+  /**
+   * Obtiene el rango de períodos y listado de coberturas disponibles para extraer débitos trabajados.
+   */
+  obtenerFiltrosDebitosTrabajados(): Observable<FiltrosDisponiblesDebitos> {
+    return this.http.get<FiltrosDisponiblesDebitos>(`${this.apiReportesUrl}/debitos-trabajados/filtros-disponibles`);
+  }
+
+  /**
+   * Obtiene el conteo y montos previos a la exportación Excel según los filtros aplicados.
+   */
+  obtenerResumenDebitosTrabajados(filtro: FiltroExtraccionDebitos): Observable<ResumenExtraccionDebitos> {
+    return this.http.post<ResumenExtraccionDebitos>(`${this.apiReportesUrl}/debitos-trabajados/resumen`, filtro);
+  }
+
+  /**
+   * Descarga el archivo Excel (.xlsx) en streaming con los débitos trabajados filtrados.
+   */
+  exportarDebitosTrabajadosExcel(filtro: FiltroExtraccionDebitos): Observable<HttpResponse<Blob>> {
+    return this.http.post(`${this.apiReportesUrl}/debitos-trabajados/exportar`, filtro, {
+      observe: 'response',
+      responseType: 'blob'
+    });
   }
 }

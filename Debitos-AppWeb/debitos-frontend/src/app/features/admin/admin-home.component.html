@@ -1,461 +1,646 @@
 <div class="admin-dashboard-container">
 
+  <!-- Sprite de iconos vectoriales monocromáticos (estilo Lucide) -->
+  <svg class="ac-sprite" width="0" height="0" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="ac-i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+      <symbol id="ac-i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+      <symbol id="ac-i-alert-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></symbol>
+      <symbol id="ac-i-alert-triangle" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+      <symbol id="ac-i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+      <symbol id="ac-i-eye" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></symbol>
+      <symbol id="ac-i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></symbol>
+      <symbol id="ac-i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+      <symbol id="ac-i-clipboard" viewBox="0 0 24 24"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></symbol>
+      <symbol id="ac-i-sheet" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M8 13h2"/><path d="M14 13h2"/><path d="M8 17h2"/><path d="M14 17h2"/></symbol>
+      <symbol id="ac-i-list" viewBox="0 0 24 24"><line x1="8" x2="21" y1="6" y2="6"/><line x1="8" x2="21" y1="12" y2="12"/><line x1="8" x2="21" y1="18" y2="18"/><line x1="3" x2="3.01" y1="6" y2="6"/><line x1="3" x2="3.01" y1="12" y2="12"/><line x1="3" x2="3.01" y1="18" y2="18"/></symbol>
+      <symbol id="ac-i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+      <symbol id="ac-i-chart" viewBox="0 0 24 24"><line x1="12" x2="12" y1="20" y2="10"/><line x1="18" x2="18" y1="20" y2="4"/><line x1="6" x2="6" y1="20" y2="16"/></symbol>
+      <symbol id="ac-i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+      <symbol id="ac-i-calendar" viewBox="0 0 24 24"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></symbol>
+      <symbol id="ac-i-building" viewBox="0 0 24 24"><rect width="16" height="20" x="4" y="2" rx="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M12 6h.01"/><path d="M16 6h.01"/><path d="M8 10h.01"/><path d="M12 10h.01"/><path d="M16 10h.01"/></symbol>
+      <symbol id="ac-i-activity" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
+      <symbol id="ac-i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+      <symbol id="ac-i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+      <symbol id="ac-i-link2" viewBox="0 0 24 24"><path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><line x1="8" x2="16" y1="12" y2="12"/></symbol>
+      <symbol id="ac-i-stethoscope" viewBox="0 0 24 24"><path d="M4.8 2.3A.3.3 0 1 0 5 2H4a2 2 0 0 0-2 2v5a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6V4a2 2 0 0 0-2-2h-1a.2.2 0 1 0 .3.3"/><path d="M8 15v1a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6v-4"/><circle cx="20" cy="10" r="2"/></symbol>
+      <symbol id="ac-i-bed" viewBox="0 0 24 24"><path d="M2 4v16"/><path d="M2 8h18a2 2 0 0 1 2 2v10"/><path d="M2 17h20"/><path d="M6 8v9"/></symbol>
+      <symbol id="ac-i-repeat" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></symbol>
+    </defs>
+  </svg>
+
   <!-- Encabezado Principal -->
-  <header class="admin-header">
-    <div class="header-left">
-      <div class="header-badge">Panel de Administración</div>
-      <h1 class="main-title">Centro Operativo & Integración</h1>
-      <p class="subtitle">
+  <header class="ac-header">
+    <div class="ac-header-left">
+      <span class="ac-eyebrow">Panel de Administración</span>
+      <h1 class="ac-h1">Centro Operativo &amp; Integración</h1>
+      <p class="ac-lead">
         Gestión de sincronización de cuentas corrientes externas, control de consistencia de documentos y monitoreo de servicios.
       </p>
     </div>
 
     <!-- Controles de Período y Refresco -->
-    <div class="header-controls">
-      <div class="control-group">
+    <div class="ac-header-controls">
+      <div class="ac-year-control">
         <label for="select-anio">Año de Proceso:</label>
-        <select id="select-anio" class="select-anio" [(ngModel)]="anioSeleccionado" (change)="onCambioAnio()" [disabled]="sincronizando || cargandoEstado">
+        <select id="select-anio" class="ac-select" [(ngModel)]="anioSeleccionado" (change)="onCambioAnio()" [disabled]="sincronizando || cargandoEstado">
           <option *ngFor="let anio of aniosDisponibles" [value]="anio">
             {{ anio }} {{ anio === anioActual ? '(Año en curso)' : '' }}
           </option>
         </select>
       </div>
 
-      <button type="button" class="btn-refresh" (click)="cargarEstado()" [disabled]="cargandoEstado || sincronizando" title="Recargar métricas y estado">
-        <span class="refresh-icon" [class.spinning]="cargandoEstado">🔄</span>
-        <span class="refresh-text">{{ cargandoEstado ? 'Actualizando...' : 'Actualizar' }}</span>
+      <button type="button" class="ac-btn ac-btn-surface" (click)="cargarEstado()" [disabled]="cargandoEstado || sincronizando" title="Recargar métricas y estado">
+        <svg class="ac-ico" [class.ac-spin]="cargandoEstado"><use href="#ac-i-refresh"/></svg>
+        <span>{{ cargandoEstado ? 'Actualizando...' : 'Actualizar' }}</span>
       </button>
     </div>
   </header>
 
   <!-- Alerta de Error de Carga -->
-  <div class="alert-banner alert-error" *ngIf="errorCarga">
-    <span class="alert-icon">⚠️</span>
-    <span class="alert-text">{{ errorCarga }}</span>
-    <button class="alert-btn-retry" (click)="cargarEstado()">Reintentar</button>
+  <div class="ac-banner ac-banner-error" *ngIf="errorCarga">
+    <svg class="ac-ico"><use href="#ac-i-alert-triangle"/></svg>
+    <span class="ac-banner-text">{{ errorCarga }}</span>
+    <button class="ac-banner-btn" (click)="cargarEstado()">Reintentar</button>
   </div>
 
   <!-- Alerta de Éxito de Exportación -->
-  <div class="alert-banner alert-success" *ngIf="mensajeExitoExportacion">
-    <span class="alert-icon">✅</span>
-    <span class="alert-text">{{ mensajeExitoExportacion }}</span>
+  <div class="ac-banner ac-banner-success" *ngIf="mensajeExitoExportacion">
+    <svg class="ac-ico"><use href="#ac-i-check-circle"/></svg>
+    <span class="ac-banner-text">{{ mensajeExitoExportacion }}</span>
   </div>
 
-  <!-- Grid Principal de Tarjetas -->
-  <div class="dashboard-grid">
+  <!-- Grid Principal -->
+  <div class="ac-stack">
 
-    <!-- TARJETA 1: CENTRO DE SINCRONIZACIÓN (HERO PRINCIPAL) -->
-    <section class="card-hero card-sync">
-      <div class="card-header-flex">
-        <div class="card-title-group">
-          <span class="card-icon">⚡</span>
+    <!-- FILA 1: TELEMETRÍA E INTEGRIDAD -->
+    <div class="ac-grid-2">
+
+      <!-- TARJETA: SALUD DE ENLACE CON GESTIÓN -->
+      <section class="ac-card card-health">
+        <div class="ac-card-head">
           <div>
-            <h2 class="card-title">Sincronización de Cuenta Corriente (cct_comprobantes)</h2>
-            <p class="card-subtitle">Extracción y migración automática hacia la tabla cabecera de Débitos.</p>
+            <h3 class="ac-card-title">Salud de Enlace con Gestión</h3>
+            <p class="ac-card-sub ac-mono">PostgreSQL 172.16.15.41:9090 / gestion</p>
+          </div>
+
+          <span class="ac-badge" [class.ac-badge-ok]="estado?.conexionOk" [class.ac-badge-error]="!estado?.conexionOk">
+            <span class="ac-dot"></span>
+            {{ estado?.conexionOk ? 'EN LÍNEA' : 'DESCONECTADO' }}
+          </span>
+        </div>
+
+        <div class="ac-health-msg" [class.ac-health-ok]="estado?.conexionOk" [class.ac-health-fail]="!estado?.conexionOk">
+          <svg class="ac-ico" *ngIf="estado?.conexionOk"><use href="#ac-i-check-circle"/></svg>
+          <svg class="ac-ico" *ngIf="!estado?.conexionOk"><use href="#ac-i-alert-circle"/></svg>
+          <span>{{ estado?.mensajeConexion || 'Verificando conectividad...' }}</span>
+        </div>
+
+        <div class="ac-specs">
+          <div class="ac-spec">
+            <span class="ac-spec-label">Host:</span>
+            <span class="ac-spec-value ac-mono ac-num">172.16.15.41</span>
+          </div>
+          <div class="ac-spec">
+            <span class="ac-spec-label">Puerto:</span>
+            <span class="ac-spec-value ac-mono ac-num">9090</span>
+          </div>
+          <div class="ac-spec">
+            <span class="ac-spec-label">Base de datos:</span>
+            <span class="ac-spec-value ac-mono ac-num">gestion</span>
+          </div>
+          <div class="ac-spec">
+            <span class="ac-spec-label">Modo:</span>
+            <span class="ac-spec-value ac-mono ac-num">Sólo Lectura (Read-Only)</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- TARJETA: COMPROBANTES EN DÉBITOS -->
+      <section class="ac-card card-integrity">
+        <div class="ac-card-head">
+          <div>
+            <h3 class="ac-card-title">Comprobantes en Débitos</h3>
+            <p class="ac-card-sub">Distribución histórica por origen e integridad</p>
           </div>
         </div>
 
+        <div class="ac-grid-3">
+          <div class="ac-kpi">
+            <span class="ac-kpi-label">Origen Gestión (Auto)</span>
+            <span class="ac-kpi-value ac-num">{{ estado?.totalOrigenBdd || 0 | number }}</span>
+            <span class="ac-kpi-hint">Importados automáticamente (APP_AUTO_ADMIN / BDD)</span>
+          </div>
+
+          <div class="ac-kpi">
+            <span class="ac-kpi-label">Origen Aplicación (APP)</span>
+            <span class="ac-kpi-value ac-num">{{ estado?.totalOrigenApp || 0 | number }}</span>
+            <span class="ac-kpi-hint">Cargados manualmente en sistema</span>
+          </div>
+
+          <div class="ac-kpi" [class.ac-kpi-warn]="(estado?.comprobantesSinAsociar || 0) > 0">
+            <span class="ac-kpi-label">NC/RC Sin Asociar</span>
+            <span class="ac-kpi-value ac-num" [class.ac-text-amber]="(estado?.comprobantesSinAsociar || 0) > 0">{{ estado?.comprobantesSinAsociar || 0 | number }}</span>
+            <span class="ac-kpi-hint">Documentos crédito sin comprobante padre</span>
+            <button type="button" class="ac-btn ac-btn-compact ac-btn-block"
+                    (click)="exportarSinAsociar()"
+                    [disabled]="exportandoSinAsociar || (estado?.comprobantesSinAsociar || 0) === 0"
+                    title="Descargar lista completa en archivo Excel (.xlsx)">
+              <ng-container *ngIf="!exportandoSinAsociar">
+                <svg class="ac-ico"><use href="#ac-i-download"/></svg>
+                <span>Exportar a Excel</span>
+              </ng-container>
+              <ng-container *ngIf="exportandoSinAsociar">
+                <svg class="ac-ico ac-spin"><use href="#ac-i-refresh"/></svg>
+                <span>Generando Excel...</span>
+              </ng-container>
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- FILA 2: SINCRONIZACIÓN DE CUENTA CORRIENTE -->
+    <section class="ac-card card-sync">
+      <div class="ac-card-head">
+        <div>
+          <h2 class="ac-card-title">Sincronización de Cuenta Corriente (cct_comprobantes)</h2>
+          <p class="ac-card-sub">Extracción y migración automática hacia la tabla cabecera de Débitos.</p>
+        </div>
+
         <!-- Semáforo de Estado -->
-        <div class="sync-status-badge" 
-             [class.status-loading]="cargandoEstado"
-             [class.status-ok]="!cargandoEstado && estado?.conexionOk && estado?.pendientes === 0"
-             [class.status-pending]="!cargandoEstado && estado?.conexionOk && (estado?.pendientes || 0) > 0"
-             [class.status-error]="!cargandoEstado && !estado?.conexionOk">
-          <span class="status-indicator-dot"></span>
-          <span class="status-indicator-text" *ngIf="cargandoEstado">Verificando...</span>
-          <span class="status-indicator-text" *ngIf="!cargandoEstado && !estado?.conexionOk">Conexión Inactiva</span>
-          <span class="status-indicator-text" *ngIf="!cargandoEstado && estado?.conexionOk && estado?.pendientes === 0">Al Día</span>
-          <span class="status-indicator-text" *ngIf="!cargandoEstado && estado?.conexionOk && (estado?.pendientes || 0) > 0">
+        <div class="ac-badge"
+             [class.ac-badge-loading]="cargandoEstado"
+             [class.ac-badge-ok]="!cargandoEstado && estado?.conexionOk && estado?.pendientes === 0"
+             [class.ac-badge-warn]="!cargandoEstado && estado?.conexionOk && (estado?.pendientes || 0) > 0"
+             [class.ac-badge-error]="!cargandoEstado && !estado?.conexionOk">
+          <span class="ac-dot"></span>
+          <span class="ac-num" *ngIf="cargandoEstado">Verificando...</span>
+          <span class="ac-num" *ngIf="!cargandoEstado && !estado?.conexionOk">Conexión Inactiva</span>
+          <span class="ac-num" *ngIf="!cargandoEstado && estado?.conexionOk && estado?.pendientes === 0">Al Día</span>
+          <span class="ac-num" *ngIf="!cargandoEstado && estado?.conexionOk && (estado?.pendientes || 0) > 0">
             {{ estado?.pendientes }} comprobantes pendientes
           </span>
         </div>
       </div>
 
       <!-- Métricas Clave de la Sincronización -->
-      <div class="sync-metrics-grid">
-        <div class="metric-box">
-          <span class="metric-label">En Gestión (Año {{ anioSeleccionado }})</span>
-          <span class="metric-value">{{ estado?.totalGestion || 0 | number }}</span>
-          <span class="metric-hint">Registros en cct_comprobantes</span>
+      <div class="ac-grid-kpi-3">
+        <div class="ac-kpi">
+          <span class="ac-kpi-label">En Gestión (Año {{ anioSeleccionado }})</span>
+          <span class="ac-kpi-value ac-num">{{ estado?.totalGestion || 0 | number }}</span>
+          <span class="ac-kpi-hint">Registros en cct_comprobantes</span>
         </div>
 
-        <div class="metric-box">
-          <span class="metric-label">Pendientes de Importar</span>
-          <span class="metric-value highlight-warning" [class.highlight-ok]="estado?.pendientes === 0">
+        <div class="ac-kpi">
+          <span class="ac-kpi-label">Pendientes de Importar</span>
+          <span class="ac-kpi-value ac-num" [class.ac-text-amber]="(estado?.pendientes || 0) > 0" [class.ac-text-emerald]="estado?.pendientes === 0">
             {{ estado?.pendientes || 0 | number }}
           </span>
-          <span class="metric-hint">No presentes en cabecera</span>
+          <span class="ac-kpi-hint">No presentes en cabecera</span>
         </div>
 
-        <div class="metric-box">
-          <span class="metric-label">Última Sincronización</span>
-          <span class="metric-value-small" *ngIf="estado?.ultimaSincronizacion">
+        <div class="ac-kpi">
+          <span class="ac-kpi-label">Última Sincronización</span>
+          <span class="ac-kpi-value ac-kpi-value-sm ac-num" *ngIf="estado?.ultimaSincronizacion">
             {{ estado?.ultimaSincronizacion | date:'dd/MM/yyyy HH:mm' }}
           </span>
-          <span class="metric-value-small text-muted" *ngIf="!estado?.ultimaSincronizacion">
+          <span class="ac-kpi-value ac-kpi-value-sm ac-text-muted" *ngIf="!estado?.ultimaSincronizacion">
             Sin registros previos
           </span>
-          <span class="metric-hint" *ngIf="estado?.ultimoUsuario">
+          <span class="ac-kpi-hint ac-num" *ngIf="estado?.ultimoUsuario">
             Por: <strong>{{ estado?.ultimoUsuario }}</strong> (+{{ estado?.ultimosInsertados }} docs)
           </span>
         </div>
       </div>
 
       <!-- Barra de Progreso cuando sincroniza -->
-      <div class="sync-progress-container" *ngIf="sincronizando">
-        <div class="progress-bar-animated"></div>
-        <p class="progress-caption">
-          ⏳ Conectando con Gestión, leyendo comprobantes e insertando en cabecera... Por favor espere.
+      <div class="ac-progress" *ngIf="sincronizando">
+        <div class="ac-progress-track"><div class="ac-progress-bar"></div></div>
+        <p class="ac-progress-caption">
+          <svg class="ac-ico ac-spin"><use href="#ac-i-refresh"/></svg>
+          <span>Conectando con Gestión, leyendo comprobantes e insertando en cabecera... Por favor espere.</span>
         </p>
       </div>
 
       <!-- Acciones de Sincronización -->
-      <div class="sync-actions-row">
-        <div class="actions-buttons-group">
-          <!-- Botón de Previsualización (Paso previo recomendado) -->
-          <button type="button" 
-                  class="btn-preview-action" 
-                  (click)="abrirPrevisualizacion()" 
-                  [disabled]="sincronizando || !estado?.conexionOk || (estado?.pendientes || 0) === 0">
-            <span class="btn-icon">👁️</span>
-            <span class="btn-text">
-              Previsualizar Comprobantes a Importar ({{ estado?.pendientes || 0 | number }})
-            </span>
-          </button>
+      <div class="ac-actions">
+        <!-- Botón de Previsualización (Paso previo recomendado) -->
+        <button type="button"
+                class="ac-btn ac-btn-primary"
+                (click)="abrirPrevisualizacion()"
+                [disabled]="sincronizando || !estado?.conexionOk || (estado?.pendientes || 0) === 0">
+          <svg class="ac-ico"><use href="#ac-i-eye"/></svg>
+          <span class="ac-num">Previsualizar Comprobantes a Importar ({{ estado?.pendientes || 0 | number }})</span>
+        </button>
 
-          <!-- Botón de Importación Directa -->
-          <button type="button" 
-                  class="btn-sync-action btn-sync-secondary" 
-                  (click)="ejecutarSincronizacion()" 
-                  [disabled]="sincronizando || !estado?.conexionOk || (estado?.pendientes || 0) === 0">
-            <span class="btn-icon" *ngIf="!sincronizando">📥</span>
-            <span class="btn-icon spinner" *ngIf="sincronizando">🔄</span>
-            <span class="btn-text">
-              {{ sincronizando ? 'Sincronizando...' : 'Importar Directamente' }}
-            </span>
-          </button>
-        </div>
+        <!-- Botón de Importación Directa -->
+        <button type="button"
+                class="ac-btn ac-btn-secondary"
+                (click)="ejecutarSincronizacion()"
+                [disabled]="sincronizando || !estado?.conexionOk || (estado?.pendientes || 0) === 0">
+          <svg class="ac-ico" *ngIf="!sincronizando"><use href="#ac-i-download"/></svg>
+          <svg class="ac-ico ac-spin" *ngIf="sincronizando"><use href="#ac-i-refresh"/></svg>
+          <span>{{ sincronizando ? 'Sincronizando...' : 'Importar Directamente' }}</span>
+        </button>
+      </div>
 
-        <div class="sync-disclaimer">
-          <span>ℹ️ La sincronización es <strong>idempotente</strong>: solo inserta documentos nuevos y no duplicará comprobantes existentes.</span>
-        </div>
+      <div class="ac-note">
+        <svg class="ac-ico"><use href="#ac-i-info"/></svg>
+        <span>La sincronización es <strong>idempotente</strong>: solo inserta documentos nuevos y no duplicará comprobantes existentes.</span>
       </div>
     </section>
 
-    <!-- TARJETA 2: MONITOR DE CONECTIVIDAD GESTIÓN -->
-    <section class="card-standard card-health">
-      <div class="card-header-flex">
-        <div class="card-title-group">
-          <span class="card-icon">🔌</span>
-          <div>
-            <h3 class="card-title">Salud de Enlace con Gestión</h3>
-            <p class="card-subtitle">PostgreSQL 172.16.15.41:9090 / gestion</p>
-          </div>
-        </div>
-
-        <span class="badge-health" [class.badge-health-ok]="estado?.conexionOk" [class.badge-health-fail]="!estado?.conexionOk">
-          {{ estado?.conexionOk ? 'EN LÍNEA' : 'DESCONECTADO' }}
-        </span>
-      </div>
-
-      <div class="health-details">
-        <p class="health-message" [class.health-message-ok]="estado?.conexionOk" [class.health-message-fail]="!estado?.conexionOk">
-          {{ estado?.mensajeConexion || 'Verificando conectividad...' }}
-        </p>
-        <div class="health-specs">
-          <div class="spec-item">
-            <span class="spec-label">Host:</span>
-            <span class="spec-value">172.16.15.41</span>
-          </div>
-          <div class="spec-item">
-            <span class="spec-label">Puerto:</span>
-            <span class="spec-value">9090</span>
-          </div>
-          <div class="spec-item">
-            <span class="spec-label">Base de datos:</span>
-            <span class="spec-value">gestion</span>
-          </div>
-          <div class="spec-item">
-            <span class="spec-label">Modo:</span>
-            <span class="spec-value">Sólo Lectura (Read-Only)</span>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- TARJETA 3: INTEGRIDAD Y CONTROL OPERATIVO -->
-    <section class="card-standard card-integrity">
-      <div class="card-header-flex">
-        <div class="card-title-group">
-          <span class="card-icon">📊</span>
-          <div>
-            <h3 class="card-title">Comprobantes en Débitos</h3>
-            <p class="card-subtitle">Distribución histórica por origen e integridad</p>
-          </div>
-        </div>
-      </div>
-
-      <div class="integrity-grid">
-        <div class="integrity-stat">
-          <div class="stat-top">
-            <span class="stat-icon">🗄️</span>
-            <span class="stat-title">Origen Gestión (Auto)</span>
-          </div>
-          <span class="stat-num">{{ estado?.totalOrigenBdd || 0 | number }}</span>
-          <span class="stat-desc">Importados automáticamente (APP_AUTO_ADMIN / BDD)</span>
-        </div>
-
-        <div class="integrity-stat">
-          <div class="stat-top">
-            <span class="stat-icon">✍️</span>
-            <span class="stat-title">Origen Aplicación (APP)</span>
-          </div>
-          <span class="stat-num">{{ estado?.totalOrigenApp || 0 | number }}</span>
-          <span class="stat-desc">Cargados manualmente en sistema</span>
-        </div>
-
-        <div class="integrity-stat" [class.stat-warning]="(estado?.comprobantesSinAsociar || 0) > 0">
-          <div class="stat-top">
-            <span class="stat-icon">🔗</span>
-            <span class="stat-title">NC/RC Sin Asociar</span>
-          </div>
-          <span class="stat-num">{{ estado?.comprobantesSinAsociar || 0 | number }}</span>
-          <span class="stat-desc">Documentos crédito sin comprobante padre</span>
-          <div class="stat-actions">
-            <button type="button" class="btn-stat-export" 
-                    (click)="exportarSinAsociar()" 
-                    [disabled]="exportandoSinAsociar || (estado?.comprobantesSinAsociar || 0) === 0"
-                    title="Descargar lista completa en archivo Excel (.xlsx)">
-              <span *ngIf="!exportandoSinAsociar">📥 Exportar a Excel</span>
-              <span *ngIf="exportandoSinAsociar">⏳ Generando Excel...</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- TARJETA 4: SINCRONIZACIÓN DE PRESTACIONES (amb_liquidado) -->
-    <section class="card-hero card-prestaciones">
-      <div class="card-header-flex">
-        <div class="card-title-group">
-          <span class="card-icon">🩺</span>
-          <div>
-            <h2 class="card-title">Sincronización de Prestaciones Médicas (amb_liquidado)</h2>
-            <p class="card-subtitle">Extracción y migración automática de turnos ambulatorios e internaciones hacia la tabla amb_liquidado.</p>
-          </div>
+    <!-- FILA 3: SINCRONIZACIÓN DE PRESTACIONES (amb_liquidado) -->
+    <section class="ac-card card-prestaciones">
+      <div class="ac-card-head">
+        <div>
+          <h2 class="ac-card-title">Sincronización de Prestaciones Médicas (amb_liquidado)</h2>
+          <p class="ac-card-sub">Extracción y migración automática de turnos ambulatorios e internaciones hacia la tabla amb_liquidado.</p>
         </div>
 
         <!-- Semáforo de Estado Prestaciones -->
-        <div class="sync-status-badge" 
-             [class.status-loading]="cargandoEstadoPrestaciones"
-             [class.status-ok]="!cargandoEstadoPrestaciones && estadoPrestaciones?.conexionOk && estadoPrestaciones?.pendientes === 0"
-             [class.status-pending]="!cargandoEstadoPrestaciones && estadoPrestaciones?.conexionOk && (estadoPrestaciones?.pendientes || 0) > 0"
-             [class.status-error]="!cargandoEstadoPrestaciones && !estadoPrestaciones?.conexionOk">
-          <span class="status-indicator-dot"></span>
-          <span class="status-indicator-text" *ngIf="cargandoEstadoPrestaciones">Consultando estado...</span>
-          <span class="status-indicator-text" *ngIf="!cargandoEstadoPrestaciones && !estadoPrestaciones?.conexionOk">Conexión Inactiva</span>
-          <span class="status-indicator-text" *ngIf="!cargandoEstadoPrestaciones && estadoPrestaciones?.conexionOk && estadoPrestaciones?.pendientes === 0">Al Día</span>
-          <span class="status-indicator-text" *ngIf="!cargandoEstadoPrestaciones && estadoPrestaciones?.conexionOk && (estadoPrestaciones?.pendientes || 0) > 0">
+        <div class="ac-badge"
+             [class.ac-badge-loading]="cargandoEstadoPrestaciones"
+             [class.ac-badge-ok]="!cargandoEstadoPrestaciones && estadoPrestaciones?.conexionOk && estadoPrestaciones?.pendientes === 0"
+             [class.ac-badge-warn]="!cargandoEstadoPrestaciones && estadoPrestaciones?.conexionOk && (estadoPrestaciones?.pendientes || 0) > 0"
+             [class.ac-badge-error]="!cargandoEstadoPrestaciones && !estadoPrestaciones?.conexionOk">
+          <span class="ac-dot"></span>
+          <span class="ac-num" *ngIf="cargandoEstadoPrestaciones">Consultando estado...</span>
+          <span class="ac-num" *ngIf="!cargandoEstadoPrestaciones && !estadoPrestaciones?.conexionOk">Conexión Inactiva</span>
+          <span class="ac-num" *ngIf="!cargandoEstadoPrestaciones && estadoPrestaciones?.conexionOk && estadoPrestaciones?.pendientes === 0">Al Día</span>
+          <span class="ac-num" *ngIf="!cargandoEstadoPrestaciones && estadoPrestaciones?.conexionOk && (estadoPrestaciones?.pendientes || 0) > 0">
             {{ estadoPrestaciones?.pendientes | number }} prestaciones pendientes
           </span>
         </div>
       </div>
 
       <!-- Métricas de Prestaciones -->
-      <div class="sync-metrics-grid prestaciones-metrics-grid">
-        <div class="metric-box">
-          <span class="metric-label">En Gestión (Año {{ anioSeleccionado }})</span>
-          <span class="metric-value">{{ cargandoEstadoPrestaciones ? '...' : (estadoPrestaciones?.totalGestion || 0 | number) }}</span>
-          <span class="metric-hint">
+      <div class="ac-grid-kpi-4">
+        <div class="ac-kpi">
+          <span class="ac-kpi-label">En Gestión (Año {{ anioSeleccionado }})</span>
+          <span class="ac-kpi-value ac-num">{{ cargandoEstadoPrestaciones ? '...' : (estadoPrestaciones?.totalGestion || 0 | number) }}</span>
+          <span class="ac-kpi-hint ac-num">
             Amb: {{ cargandoEstadoPrestaciones ? '...' : (estadoPrestaciones?.totalGestionAmbulatorios || 0 | number) }} | Int: {{ cargandoEstadoPrestaciones ? '...' : (estadoPrestaciones?.totalGestionInternados || 0 | number) }}
           </span>
         </div>
 
-        <div class="metric-box">
-          <span class="metric-label">En Débitos (Año {{ anioSeleccionado }})</span>
-          <span class="metric-value">{{ cargandoEstadoPrestaciones ? '...' : (estadoPrestaciones?.totalDebitos || 0 | number) }}</span>
-          <span class="metric-hint">
+        <div class="ac-kpi">
+          <span class="ac-kpi-label">En Débitos (Año {{ anioSeleccionado }})</span>
+          <span class="ac-kpi-value ac-num">{{ cargandoEstadoPrestaciones ? '...' : (estadoPrestaciones?.totalDebitos || 0 | number) }}</span>
+          <span class="ac-kpi-hint ac-num">
             Vinculadas: {{ cargandoEstadoPrestaciones ? '...' : (estadoPrestaciones?.vinculadasCabecera || 0 | number) }} | Huérfanas: {{ cargandoEstadoPrestaciones ? '...' : (estadoPrestaciones?.huerfanasCabecera || 0 | number) }}
           </span>
         </div>
 
-        <div class="metric-box">
-          <span class="metric-label">Pendientes de Importar</span>
-          <span class="metric-value highlight-warning" [class.highlight-ok]="!cargandoEstadoPrestaciones && estadoPrestaciones?.pendientes === 0">
+        <div class="ac-kpi">
+          <span class="ac-kpi-label">Pendientes de Importar</span>
+          <span class="ac-kpi-value ac-num ac-text-amber" [class.ac-text-emerald]="!cargandoEstadoPrestaciones && estadoPrestaciones?.pendientes === 0">
             {{ cargandoEstadoPrestaciones ? '...' : (estadoPrestaciones?.pendientes || 0 | number) }}
           </span>
-          <span class="metric-hint">
+          <span class="ac-kpi-hint ac-num">
             Gestión Amb: {{ cargandoEstadoPrestaciones ? '...' : (estadoPrestaciones?.totalGestionAmbulatorios || 0 | number) }} | Int: {{ cargandoEstadoPrestaciones ? '...' : (estadoPrestaciones?.totalGestionInternados || 0 | number) }}
           </span>
         </div>
 
-        <div class="metric-box">
-          <span class="metric-label">Última Sincronización</span>
-          <span class="metric-value-small" *ngIf="!cargandoEstadoPrestaciones && estadoPrestaciones?.ultimaSincronizacion">
+        <div class="ac-kpi">
+          <span class="ac-kpi-label">Última Sincronización</span>
+          <span class="ac-kpi-value ac-kpi-value-sm ac-num" *ngIf="!cargandoEstadoPrestaciones && estadoPrestaciones?.ultimaSincronizacion">
             {{ estadoPrestaciones?.ultimaSincronizacion | date:'dd/MM/yyyy HH:mm' }}
           </span>
-          <span class="metric-value-small text-muted" *ngIf="cargandoEstadoPrestaciones">
+          <span class="ac-kpi-value ac-kpi-value-sm ac-text-muted" *ngIf="cargandoEstadoPrestaciones">
             Consultando...
           </span>
-          <span class="metric-value-small text-muted" *ngIf="!cargandoEstadoPrestaciones && !estadoPrestaciones?.ultimaSincronizacion">
+          <span class="ac-kpi-value ac-kpi-value-sm ac-text-muted" *ngIf="!cargandoEstadoPrestaciones && !estadoPrestaciones?.ultimaSincronizacion">
             Sin registros previos
           </span>
-          <span class="metric-hint" *ngIf="!cargandoEstadoPrestaciones && estadoPrestaciones?.ultimoUsuario">
+          <span class="ac-kpi-hint ac-num" *ngIf="!cargandoEstadoPrestaciones && estadoPrestaciones?.ultimoUsuario">
             Por: <strong>{{ estadoPrestaciones?.ultimoUsuario }}</strong> (+{{ estadoPrestaciones?.ultimasInsertadas | number }} filas)
           </span>
         </div>
       </div>
 
-      <!-- Barra de Progreso cuando sincroniza o reconcilia prestaciones -->
-      <div class="sync-progress-container" *ngIf="sincronizandoPrestaciones || reconciliandoPrestaciones">
-        <div class="progress-bar-animated bar-prestaciones"></div>
-        <p class="progress-caption" *ngIf="sincronizandoPrestaciones">
-          ⏳ Extrayendo prestaciones desde Gestión, vinculando con facturas en Débitos e insertando en amb_liquidado... Por favor espere.
+      <!-- Barra de Progreso cuando sincroniza, reconcilia o refresca cambios -->
+      <div class="ac-progress" *ngIf="sincronizandoPrestaciones || reconciliandoPrestaciones || refrescandoCambiosPrestaciones || refrescandoInternadosCero">
+        <div class="ac-progress-track"><div class="ac-progress-bar"></div></div>
+        <p class="ac-progress-caption" *ngIf="sincronizandoPrestaciones">
+          <svg class="ac-ico ac-spin"><use href="#ac-i-refresh"/></svg>
+          <span>Extrayendo prestaciones desde Gestión, vinculando con facturas en Débitos e insertando en amb_liquidado... Por favor espere.</span>
         </p>
-        <p class="progress-caption" *ngIf="reconciliandoPrestaciones">
-          ⏳ Reconciliando prestaciones huérfanas con facturas en cabecera... Por favor espere.
+        <p class="ac-progress-caption" *ngIf="reconciliandoPrestaciones">
+          <svg class="ac-ico ac-spin"><use href="#ac-i-refresh"/></svg>
+          <span>Reconciliando prestaciones huérfanas con facturas en cabecera... Por favor espere.</span>
+        </p>
+        <p class="ac-progress-caption" *ngIf="refrescandoCambiosPrestaciones">
+          <svg class="ac-ico ac-spin"><use href="#ac-i-refresh"/></svg>
+          <span>Comparando prestaciones existentes contra Gestión y registrando modificaciones/alertas... Por favor espere.</span>
+        </p>
+        <p class="ac-progress-caption" *ngIf="refrescandoInternadosCero">
+          <svg class="ac-ico ac-spin"><use href="#ac-i-refresh"/></svg>
+          <span>Saneando importes de Internados en $0 desde Gestión (preservando códigos internos de la clínica)... Por favor espere.</span>
         </p>
       </div>
 
       <!-- Acciones de Sincronización de Prestaciones -->
-      <div class="sync-actions-row">
-        <div class="actions-buttons-group">
+      <div class="ac-actions-stack">
+        <!-- Nivel 1: flujo principal de ingesta -->
+        <div class="ac-actions">
           <!-- Previsualizar Prestaciones -->
-          <button type="button" 
-                  class="btn-preview-action btn-preview-prestaciones" 
-                  (click)="abrirPrevisualizacionPrestaciones()" 
-                  [disabled]="sincronizandoPrestaciones || reconciliandoPrestaciones || !estadoPrestaciones?.conexionOk">
-            <span class="btn-icon">👁️</span>
-            <span class="btn-text">
-              Previsualizar Prestaciones ({{ estadoPrestaciones?.pendientes || 0 | number }})
-            </span>
+          <button type="button"
+                  class="ac-btn ac-btn-primary"
+                  (click)="abrirPrevisualizacionPrestaciones()"
+                  [disabled]="sincronizandoPrestaciones || reconciliandoPrestaciones || refrescandoCambiosPrestaciones || !estadoPrestaciones?.conexionOk">
+            <svg class="ac-ico"><use href="#ac-i-eye"/></svg>
+            <span class="ac-num">Previsualizar Prestaciones ({{ estadoPrestaciones?.pendientes || 0 | number }})</span>
           </button>
 
           <!-- Sincronizar Directamente -->
-          <button type="button" 
-                  class="btn-sync-action btn-sync-prestaciones" 
-                  (click)="ejecutarSincronizacionPrestaciones()" 
-                  [disabled]="sincronizandoPrestaciones || reconciliandoPrestaciones || !estadoPrestaciones?.conexionOk"
+          <button type="button"
+                  class="ac-btn ac-btn-secondary"
+                  (click)="ejecutarSincronizacionPrestaciones()"
+                  [disabled]="sincronizandoPrestaciones || reconciliandoPrestaciones || refrescandoCambiosPrestaciones || !estadoPrestaciones?.conexionOk"
                   title="Sincronizar delta de prestaciones médicas desde Gestión hacia amb_liquidado">
-            <span class="btn-icon" *ngIf="!sincronizandoPrestaciones">📥</span>
-            <span class="btn-icon spinner" *ngIf="sincronizandoPrestaciones">🔄</span>
-            <span class="btn-text">
+            <svg class="ac-ico" *ngIf="!sincronizandoPrestaciones"><use href="#ac-i-download"/></svg>
+            <svg class="ac-ico ac-spin" *ngIf="sincronizandoPrestaciones"><use href="#ac-i-refresh"/></svg>
+            <span class="ac-num">
               {{ sincronizandoPrestaciones ? 'Sincronizando...' : ((estadoPrestaciones?.pendientes || 0) > 0 ? 'Importar Prestaciones Ahora (' + ((estadoPrestaciones?.pendientes || 0) | number) + ')' : 'Sincronizar Prestaciones') }}
             </span>
           </button>
+        </div>
 
+        <!-- Nivel 2: mantenimiento y utilidades -->
+        <div class="ac-actions ac-actions-tight">
           <!-- Reconciliar Huérfanas -->
-          <button type="button" 
-                  class="btn-reconcile-action"
-                  (click)="reconciliarPrestaciones()" 
-                  [disabled]="sincronizandoPrestaciones || reconciliandoPrestaciones || (estadoPrestaciones?.huerfanasCabecera || 0) === 0"
+          <button type="button"
+                  class="ac-btn ac-btn-tech"
+                  (click)="reconciliarPrestaciones()"
+                  [disabled]="sincronizandoPrestaciones || reconciliandoPrestaciones || refrescandoCambiosPrestaciones || (estadoPrestaciones?.huerfanasCabecera || 0) === 0"
                   title="Buscar comprobantes en cabecera para vincular aquellas prestaciones de amb_liquidado que no tengan idcabecera asignado. Las internaciones en curso se vincularán automáticamente cuando Gestión emita sus facturas.">
-            <span class="btn-icon" *ngIf="!reconciliandoPrestaciones">🔗</span>
-            <span class="btn-icon spinner" *ngIf="reconciliandoPrestaciones">🔄</span>
-            <span class="btn-text">
+            <svg class="ac-ico" *ngIf="!reconciliandoPrestaciones"><use href="#ac-i-link"/></svg>
+            <svg class="ac-ico ac-spin" *ngIf="reconciliandoPrestaciones"><use href="#ac-i-refresh"/></svg>
+            <span class="ac-num">
               {{ reconciliandoPrestaciones ? 'Reconciliando...' : 'Reconciliar Huérfanas (' + (estadoPrestaciones?.huerfanasCabecera || 0 | number) + ')' }}
             </span>
           </button>
 
+          <!-- Detectar y Actualizar Cambios desde Gestión (con simulación previa) -->
+          <button type="button"
+                  class="ac-btn ac-btn-tech"
+                  (click)="abrirModalRefrescoCambios()"
+                  [disabled]="sincronizandoPrestaciones || reconciliandoPrestaciones || refrescandoCambiosPrestaciones || refrescandoInternadosCero || !estadoPrestaciones?.conexionOk"
+                  title="Simula y actualiza prestaciones del año o mes seleccionado desde Gestión (código, descripción, coseguro e importes), preservando lo cargado en NC/ND.">
+            <svg class="ac-ico" [class.ac-spin]="refrescandoCambiosPrestaciones"><use href="#ac-i-refresh"/></svg>
+            <span>{{ refrescandoCambiosPrestaciones ? 'Actualizando cambios...' : 'Detectar y Actualizar Cambios' }}</span>
+          </button>
+
+          <!-- Refrescar Importes $0 de Internados (solo campos monetarios) -->
+          <button type="button"
+                  class="ac-btn ac-btn-caution"
+                  (click)="ejecutarRefrescoInternadosCero()"
+                  [disabled]="sincronizandoPrestaciones || reconciliandoPrestaciones || refrescandoCambiosPrestaciones || refrescandoInternadosCero || !estadoPrestaciones?.conexionOk"
+                  title="Actualiza únicamente los campos monetarios de prestaciones de Internados que quedaron en $0,00 manteniendo los códigos internos de la clínica y excluyendo filas con NC/ND.">
+            <svg class="ac-ico" *ngIf="!refrescandoInternadosCero"><use href="#ac-i-alert-triangle"/></svg>
+            <svg class="ac-ico ac-spin" *ngIf="refrescandoInternadosCero"><use href="#ac-i-refresh"/></svg>
+            <span>{{ refrescandoInternadosCero ? 'Saneando Internados $0...' : 'Refrescar Importes $0 Internados' }}</span>
+          </button>
+
+          <!-- Historial de Modificaciones -->
+          <button type="button"
+                  class="ac-btn ac-btn-tech"
+                  (click)="abrirHistorialModificaciones()"
+                  title="Consultar historial de actualizaciones desde Gestión y alertas bloqueadas por NC/ND">
+            <svg class="ac-ico"><use href="#ac-i-clipboard"/></svg>
+            <span>Historial de Modificaciones</span>
+            <span class="ac-pill-count ac-num" *ngIf="(estadoPrestaciones?.alertasBloqueadasRecientes || 0) > 0">
+              {{ estadoPrestaciones?.alertasBloqueadasRecientes }}
+            </span>
+          </button>
+
           <!-- Exportar Prestaciones a Excel desde Card -->
-          <button type="button" 
-                  class="btn-reconcile-action btn-export-excel-card"
-                  (click)="exportarPrestacionesDesdeCard()" 
+          <button type="button"
+                  class="ac-btn ac-btn-tech"
+                  (click)="exportarPrestacionesDesdeCard()"
                   [disabled]="exportandoPrestaciones || (estadoPrestaciones?.pendientes || 0) === 0"
                   title="Descargar lista de prestaciones pendientes a importar en archivo Excel (.xlsx)">
-            <span class="btn-icon" *ngIf="!exportandoPrestaciones">📊</span>
-            <span class="btn-icon spinner" *ngIf="exportandoPrestaciones">🔄</span>
-            <span class="btn-text">
-              {{ exportandoPrestaciones ? 'Generando Excel...' : 'Exportar a Excel' }}
+            <svg class="ac-ico" *ngIf="!exportandoPrestaciones"><use href="#ac-i-sheet"/></svg>
+            <svg class="ac-ico ac-spin" *ngIf="exportandoPrestaciones"><use href="#ac-i-refresh"/></svg>
+            <span>{{ exportandoPrestaciones ? 'Generando Excel...' : 'Exportar a Excel' }}</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="ac-note">
+        <svg class="ac-ico"><use href="#ac-i-info"/></svg>
+        <span>Migración <strong>idempotente</strong> por <code>idregistro</code>, tipo y factura (<code>idcabecera</code>). Permite registrar el mismo <code>idregistro</code> si fue reimputado en otra factura, conservando el histórico anterior y re-vinculando automáticamente las importadas.</span>
+      </div>
+    </section>
+
+    <!-- FILA 4: CATÁLOGO, REPORTES Y ACCESOS -->
+    <div class="ac-grid-2 ac-grid-2-start">
+
+      <!-- COLUMNA IZQUIERDA: EQUIVALENCIAS DE CÓDIGOS -->
+      <section class="ac-card card-equivalencias">
+        <div class="ac-card-head">
+          <div>
+            <h2 class="ac-card-title">Equivalencias de Códigos de Prestaciones</h2>
+            <p class="ac-card-sub">Conversor bidireccional entre códigos internos de la clínica y códigos de cada financiador para mejorar el matcheo de débitos.</p>
+          </div>
+
+          <div class="ac-badge"
+               [class.ac-badge-loading]="cargandoEquivalencias"
+               [class.ac-badge-ok]="!cargandoEquivalencias && (estadoEquivalencias?.totalActivas || 0) > 0"
+               [class.ac-badge-warn]="!cargandoEquivalencias && (estadoEquivalencias?.totalActivas || 0) === 0">
+            <span class="ac-dot"></span>
+            <span class="ac-num" *ngIf="cargandoEquivalencias">Cargando catálogo...</span>
+            <span class="ac-num" *ngIf="!cargandoEquivalencias && (estadoEquivalencias?.totalActivas || 0) > 0">
+              {{ estadoEquivalencias?.totalActivas | number }} reglas activas
             </span>
+            <span class="ac-num" *ngIf="!cargandoEquivalencias && (estadoEquivalencias?.totalActivas || 0) === 0">
+              Sin sincronizar desde Gestión
+            </span>
+          </div>
+        </div>
+
+        <div class="ac-grid-kpi-2">
+          <div class="ac-kpi">
+            <span class="ac-kpi-label">Total Activas</span>
+            <span class="ac-kpi-value ac-num">{{ cargandoEquivalencias ? '...' : (estadoEquivalencias?.totalActivas || 0 | number) }}</span>
+            <span class="ac-kpi-hint ac-num">Coberturas cubiertas: {{ estadoEquivalencias?.coberturasCubiertas || 0 | number }}</span>
+          </div>
+
+          <div class="ac-kpi">
+            <span class="ac-kpi-label">Desde Gestión (nom_conv_relaciones)</span>
+            <span class="ac-kpi-value ac-num">{{ cargandoEquivalencias ? '...' : (estadoEquivalencias?.totalGestion || 0 | number) }}</span>
+            <span class="ac-kpi-hint">Actualizadas automáticamente en cron nocturno</span>
+          </div>
+
+          <div class="ac-kpi">
+            <span class="ac-kpi-label">Reglas Manuales / Aprendidas</span>
+            <span class="ac-kpi-value ac-num ac-text-emerald">{{ cargandoEquivalencias ? '...' : (estadoEquivalencias?.totalManual || 0 | number) }}</span>
+            <span class="ac-kpi-hint">Nunca sobrescritas al sincronizar Gestión</span>
+          </div>
+
+          <div class="ac-kpi">
+            <span class="ac-kpi-label">Última Sync Gestión</span>
+            <span class="ac-kpi-value ac-kpi-value-sm ac-num" *ngIf="!cargandoEquivalencias && estadoEquivalencias?.ultimaSincronizacionGestion">
+              {{ estadoEquivalencias?.ultimaSincronizacionGestion | date:'dd/MM/yyyy HH:mm' }}
+            </span>
+            <span class="ac-kpi-value ac-kpi-value-sm ac-text-muted" *ngIf="!cargandoEquivalencias && !estadoEquivalencias?.ultimaSincronizacionGestion">
+              Pendiente de sincronización
+            </span>
+            <span class="ac-kpi-hint">Caché Caffeine en memoria</span>
+          </div>
+        </div>
+
+        <div class="ac-progress" *ngIf="sincronizandoEquivalencias">
+          <div class="ac-progress-track"><div class="ac-progress-bar"></div></div>
+          <p class="ac-progress-caption">
+            <svg class="ac-ico ac-spin"><use href="#ac-i-refresh"/></svg>
+            <span>Sincronizando nom_conv_relaciones desde Gestión y preservando reglas manuales... Por favor espere.</span>
+          </p>
+        </div>
+
+        <div class="ac-actions">
+          <button type="button"
+                  class="ac-btn ac-btn-primary"
+                  (click)="abrirModalEquivalencias()"
+                  [disabled]="sincronizandoEquivalencias">
+            <svg class="ac-ico"><use href="#ac-i-list"/></svg>
+            <span>Administrar Equivalencias</span>
+          </button>
+
+          <button type="button"
+                  class="ac-btn ac-btn-secondary"
+                  (click)="sincronizarEquivalenciasDesdeCard()"
+                  [disabled]="sincronizandoEquivalencias || !estado?.conexionOk"
+                  title="Sincronizar relaciones de convenios desde Gestión (nom_conv_relaciones) sin alterar reglas manuales">
+            <svg class="ac-ico" [class.ac-spin]="sincronizandoEquivalencias"><use href="#ac-i-refresh"/></svg>
+            <span>{{ sincronizandoEquivalencias ? 'Sincronizando...' : 'Sincronizar desde Gestión' }}</span>
           </button>
         </div>
 
-        <div class="sync-disclaimer">
-          <span>ℹ️ Migración <strong>idempotente</strong> por <code>idregistro</code> y tipo. Asigna automáticamente <code>idcabecera</code> si la factura ya existe en Débitos. Las internaciones huérfanas corresponden a pacientes asistenciales en curso o aún pendientes de facturación contable en Gestión.</span>
+        <div class="ac-note">
+          <svg class="ac-ico"><use href="#ac-i-info"/></svg>
+          <span>Las reglas con <code>origen = MANUAL</code> (como códigos NBU de OMINT o homologaciones creadas desde Auditoría) se preservan intactas en cada sincronización.</span>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <!-- TARJETA 5: ACCESOS RÁPIDOS A MÓDULOS -->
-    <section class="card-standard card-shortcuts">
-      <div class="card-header-flex">
-        <div class="card-title-group">
-          <span class="card-icon">🧭</span>
-          <div>
-            <h3 class="card-title">Accesos Rápidos del Sistema</h3>
-            <p class="card-subtitle">Navegación directa para perfil Administrador</p>
-          </div>
-        </div>
-      </div>
+      <!-- COLUMNA DERECHA -->
+      <div class="ac-col">
 
-      <div class="shortcuts-grid">
-        <button type="button" class="btn-shortcut" (click)="irAAuditoria()">
-          <span class="shortcut-icon">🔍</span>
-          <div class="shortcut-text">
-            <strong>Buscador de Documentos</strong>
-            <span>Auditoría de prestaciones, débitos y refacturaciones</span>
+        <!-- EXTRACCIÓN DE REPORTES — DÉBITOS TRABAJADOS -->
+        <section class="ac-card card-reportes-debitos">
+          <div class="ac-card-head">
+            <div>
+              <h2 class="ac-card-title">Extracción de Reportes — Débitos Trabajados</h2>
+              <p class="ac-card-sub">
+                Descargá en Excel (.xlsx) el detalle completo de débitos trabajados combinados con prestaciones y facturación (65 columnas, formato Tablero de Control).
+              </p>
+            </div>
+            <span class="ac-badge ac-badge-neutral">Exclusivo ADMIN</span>
           </div>
-          <span class="shortcut-arrow">➔</span>
-        </button>
 
-        <button type="button" class="btn-shortcut" (click)="irADirectorio()">
-          <span class="shortcut-icon">📈</span>
-          <div class="shortcut-text">
-            <strong>Tablero de Control Financiero</strong>
-            <span>Métricas globales de deuda, financiadores y cobranza</span>
+          <div class="ac-pills">
+            <span class="ac-pill"><svg class="ac-ico"><use href="#ac-i-calendar"/></svg>Filtro por rango de Períodos de Factura Madre o Histórico</span>
+            <span class="ac-pill"><svg class="ac-ico"><use href="#ac-i-building"/></svg>Multi-selección de Instituciones</span>
+            <span class="ac-pill"><svg class="ac-ico"><use href="#ac-i-activity"/></svg>Ambulatorios / Internados</span>
+            <span class="ac-pill"><svg class="ac-ico"><use href="#ac-i-check"/></svg>Columna Estado NC y ceros a la izquierda preservados</span>
           </div>
-          <span class="shortcut-arrow">➔</span>
-        </button>
+
+          <div class="ac-actions">
+            <button type="button"
+                    id="btn-abrir-extraer-debitos"
+                    class="ac-btn ac-btn-emerald"
+                    (click)="abrirModalExtraerDebitos()">
+              <svg class="ac-ico"><use href="#ac-i-download"/></svg>
+              <span>Extraer Débitos Trabajados (Excel)</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- ACCESOS RÁPIDOS A MÓDULOS -->
+        <section class="ac-card card-shortcuts">
+          <div class="ac-card-head">
+            <div>
+              <h3 class="ac-card-title">Accesos Rápidos del Sistema</h3>
+              <p class="ac-card-sub">Navegación directa para perfil Administrador</p>
+            </div>
+          </div>
+
+          <div class="ac-shortcuts">
+            <button type="button" class="ac-shortcut" (click)="irAAuditoria()">
+              <svg class="ac-ico ac-ico-lg ac-shortcut-lead"><use href="#ac-i-search"/></svg>
+              <span class="ac-shortcut-text">
+                <strong>Buscador de Documentos</strong>
+                <span>Auditoría de prestaciones, débitos y refacturaciones</span>
+              </span>
+              <svg class="ac-ico ac-shortcut-arrow"><use href="#ac-i-arrow-right"/></svg>
+            </button>
+
+            <button type="button" class="ac-shortcut" (click)="irADirectorio()">
+              <svg class="ac-ico ac-ico-lg ac-shortcut-lead"><use href="#ac-i-chart"/></svg>
+              <span class="ac-shortcut-text">
+                <strong>Tablero de Control Financiero</strong>
+                <span>Métricas globales de deuda, financiadores y cobranza</span>
+              </span>
+              <svg class="ac-ico ac-shortcut-arrow"><use href="#ac-i-arrow-right"/></svg>
+            </button>
+          </div>
+        </section>
+
       </div>
-    </section>
+    </div>
 
   </div>
 
   <!-- MODAL DE PREVISUALIZACIÓN DE COMPROBANTES -->
-  <div class="modal-backdrop modal-preview-backdrop" *ngIf="mostrarModalPrevisualizacion" (click)="cerrarModalPrevisualizacion()">
-    <div class="modal-dialog modal-dialog-xl" (click)="$event.stopPropagation()">
-      <div class="modal-header header-preview">
-        <div class="modal-title-group">
-          <span class="modal-icon">👁️</span>
+  <div class="modal-backdrop modal-preview-backdrop ac-m-backdrop" *ngIf="mostrarModalPrevisualizacion" (click)="cerrarModalPrevisualizacion()">
+    <div class="ac-m-dialog" (click)="$event.stopPropagation()">
+      <div class="ac-m-header">
+        <div class="ac-m-title-group">
+          <div class="ac-m-icon-box" aria-hidden="true">
+            <svg class="ac-ico ac-ico-lg"><use href="#ac-i-eye"/></svg>
+          </div>
           <div>
-            <h3 class="modal-title">Previsualización de Comprobantes a Importar</h3>
-            <span class="modal-subtitle">
+            <h3 class="ac-m-title">Previsualización de Comprobantes a Importar</h3>
+            <span class="ac-m-subtitle ac-num">
               Documentos de Gestión que aún no existen en la tabla cabecera (Año {{ anioSeleccionado }})
             </span>
           </div>
         </div>
-        <button type="button" class="btn-close-modal" (click)="cerrarModalPrevisualizacion()">✕</button>
+        <button type="button" class="ac-m-close" (click)="cerrarModalPrevisualizacion()" aria-label="Cerrar" title="Cerrar">
+          <svg class="ac-ico"><use href="#ac-i-x"/></svg>
+        </button>
       </div>
 
       <!-- Estado de Carga -->
-      <div class="modal-body modal-preview-loading" *ngIf="cargandoPrevisualizacion">
-        <div class="preview-spinner"></div>
-        <p class="loading-preview-text">Analizando comprobantes en Gestión y detectando faltantes en Débitos...</p>
-        <span class="loading-preview-sub">Esto puede demorar unos segundos debido al volumen de documentos.</span>
+      <div class="ac-m-loading" *ngIf="cargandoPrevisualizacion">
+        <div class="ac-m-spinner"></div>
+        <p class="ac-m-loading-text">Analizando comprobantes en Gestión y detectando faltantes en Débitos...</p>
+        <span class="ac-m-loading-sub">Esto puede demorar unos segundos debido al volumen de documentos.</span>
       </div>
 
       <!-- Contenido de la Previsualización -->
-      <div class="modal-body modal-preview-body" *ngIf="!cargandoPrevisualizacion && datosPrevisualizacion">
+      <div class="ac-m-body" *ngIf="!cargandoPrevisualizacion && datosPrevisualizacion">
 
         <!-- Barra Superior de Métricas de la Muestra -->
-        <div class="preview-summary-bar">
-          <div class="summary-chip total-chip">
-            <span class="chip-label">Total a Importar:</span>
-            <span class="chip-value">{{ datosPrevisualizacion.totalPendientes | number }}</span>
+        <div class="ac-m-summary">
+          <div class="ac-m-total">
+            <span class="ac-m-total-label">Total a Importar:</span>
+            <span class="ac-m-total-value ac-num">{{ datosPrevisualizacion.totalPendientes | number }}</span>
           </div>
 
-          <div class="summary-chips-types">
-            <button type="button" 
-                    class="type-chip" 
-                    [class.type-chip-active]="filtroTipoPrev === 'TODOS'"
+          <div class="ac-m-chips">
+            <button type="button"
+                    class="ac-m-chip ac-num"
+                    [class.ac-m-chip-active]="filtroTipoPrev === 'TODOS'"
                     (click)="seleccionarTipo('TODOS')">
               TODOS ({{ datosPrevisualizacion.totalPendientes | number }})
             </button>
-            <button type="button" 
-                    class="type-chip" 
+            <button type="button"
+                    class="ac-m-chip ac-num"
                     *ngFor="let tipo of tiposDisponiblesPrev"
-                    [class.type-chip-active]="filtroTipoPrev === tipo"
+                    [class.ac-m-chip-active]="filtroTipoPrev === tipo"
                     [class.chip-fc]="tipo === 'FC' || tipo === 'FAC' || tipo === 'FCE' || tipo === 'FR'"
                     [class.chip-nc]="tipo === 'NC' || tipo === 'NCE'"
                     [class.chip-rc]="tipo === 'RC' || tipo === 'REC' || tipo === 'RCA' || tipo === 'RCB' || tipo === 'OP'"
@@ -465,92 +650,99 @@
             </button>
           </div>
 
-          <div class="summary-totals-box">
-            <div class="tot-item">
-              <span class="tot-lbl">Total Debe:</span>
-              <span class="tot-val val-debe">${{ datosPrevisualizacion.totalDebe | number:'1.2-2' }}</span>
+          <div class="ac-m-totals">
+            <div class="ac-m-tot-item">
+              <span class="ac-m-tot-lbl">Total Debe</span>
+              <span class="ac-m-tot-val ac-text-sky ac-num">${{ datosPrevisualizacion.totalDebe | number:'1.2-2' }}</span>
             </div>
-            <div class="tot-item">
-              <span class="tot-lbl">Total Haber:</span>
-              <span class="tot-val val-haber">${{ datosPrevisualizacion.totalHaber | number:'1.2-2' }}</span>
+            <div class="ac-m-tot-item">
+              <span class="ac-m-tot-lbl">Total Haber</span>
+              <span class="ac-m-tot-val ac-text-emerald ac-num">${{ datosPrevisualizacion.totalHaber | number:'1.2-2' }}</span>
             </div>
           </div>
         </div>
 
         <!-- Buscador y Filtro Local -->
-        <div class="preview-search-row">
-          <div class="search-input-wrapper">
-            <span class="search-icon">🔍</span>
-            <input type="text" 
-                   class="input-search-preview" 
-                   [(ngModel)]="filtroTextoPrev" 
+        <div class="ac-m-search-row">
+          <div class="ac-m-search-wrap">
+            <svg class="ac-ico ac-m-search-ico"><use href="#ac-i-search"/></svg>
+            <input type="text"
+                   class="ac-m-search-input"
+                   [(ngModel)]="filtroTextoPrev"
                    placeholder="Filtrar por comprobante, cobertura, o documento asociado...">
-            <button class="btn-clear-search" *ngIf="filtroTextoPrev" (click)="filtroTextoPrev = ''">✕</button>
+            <button type="button" class="ac-m-search-clear" *ngIf="filtroTextoPrev" (click)="filtroTextoPrev = ''" aria-label="Limpiar búsqueda">
+              <svg class="ac-ico ac-ico-sm"><use href="#ac-i-x"/></svg>
+            </button>
           </div>
 
-          <div class="preview-count-label">
+          <div class="ac-m-count ac-num">
             Mostrando <strong>{{ comprobantesFiltrados.length }}</strong> de {{ datosPrevisualizacion.comprobantes.length }} en muestra
-            <span *ngIf="datosPrevisualizacion.totalPendientes > datosPrevisualizacion.comprobantes.length" class="text-muted">
+            <span *ngIf="datosPrevisualizacion.totalPendientes > datosPrevisualizacion.comprobantes.length" class="ac-text-muted">
               (Total general: {{ datosPrevisualizacion.totalPendientes | number }})
             </span>
           </div>
         </div>
 
         <!-- Tabla de Comprobantes Candidatos -->
-        <div class="preview-table-container" [class.table-loading-active]="cargandoMuestraTipo">
-          <div class="table-loading-overlay" *ngIf="cargandoMuestraTipo">
-            <span class="mini-spinner"></span>
+        <div class="ac-m-table-wrap" [class.ac-m-table-loading]="cargandoMuestraTipo">
+          <div class="ac-m-table-overlay" *ngIf="cargandoMuestraTipo">
+            <span class="ac-m-mini-spinner"></span>
             <span>Cargando muestra de tipo {{ filtroTipoPrev }}...</span>
           </div>
-          <table class="preview-table">
+          <table class="ac-m-table ac-m-table-comp">
             <thead>
               <tr>
-                <th>Tipo</th>
-                <th>Comprobante</th>
-                <th>Fecha</th>
-                <th>Período</th>
-                <th>Financiador / Cobertura</th>
-                <th class="text-right">Debe</th>
-                <th class="text-right">Haber</th>
-                <th>Asociado (Padre)</th>
-                <th>Grupo</th>
+                <th class="col-comp-tipo">Tipo</th>
+                <th class="col-comp-num">Comprobante</th>
+                <th class="col-comp-fecha">Fecha</th>
+                <th class="col-comp-per">Período</th>
+                <th class="col-comp-cob">Financiador / Cobertura</th>
+                <th class="col-comp-monto text-right">Debe</th>
+                <th class="col-comp-monto text-right">Haber</th>
+                <th class="col-comp-asoc">Asociado (Padre)</th>
+                <th class="col-comp-grp">Grupo</th>
               </tr>
             </thead>
             <tbody>
               <tr *ngFor="let c of comprobantesFiltrados">
                 <td>
-                  <span class="badge-tipo-doc" 
-                        [class.badge-fc]="c.tipo === 'FC' || c.tipo === 'FAC' || c.tipo === 'FCE' || c.tipo === 'FR'"
-                        [class.badge-nc]="c.tipo === 'NC' || c.tipo === 'NCE'"
-                        [class.badge-rc]="c.tipo === 'RC' || c.tipo === 'REC' || c.tipo === 'RCA' || c.tipo === 'RCB' || c.tipo === 'OP'"
-                        [class.badge-nd]="c.tipo === 'ND' || c.tipo === 'NDE'">
+                  <span class="ac-tbadge"
+                        [class.ac-tbadge-sky]="c.tipo === 'FC' || c.tipo === 'FAC' || c.tipo === 'FCE' || c.tipo === 'FR'"
+                        [class.ac-tbadge-rose]="c.tipo === 'NC' || c.tipo === 'NCE'"
+                        [class.ac-tbadge-emerald]="c.tipo === 'RC' || c.tipo === 'REC' || c.tipo === 'RCA' || c.tipo === 'RCB' || c.tipo === 'OP'"
+                        [class.ac-tbadge-amber]="c.tipo === 'ND' || c.tipo === 'NDE'">
                     {{ c.tipo }}
                   </span>
                 </td>
-                <td class="font-mono font-bold">{{ c.comprobante }}</td>
-                <td>{{ c.fecha | date:'dd/MM/yyyy' }}</td>
-                <td>{{ c.periodo | date:'MM/yyyy' }}</td>
-                <td>
-                  <span class="cob-name" [title]="c.cobertura || ''">{{ c.cobertura || '-' }}</span>
-                  <span class="cob-code" *ngIf="c.codigoCobertura">({{ c.codigoCobertura }})</span>
+                <td class="ac-mono ac-cell-strong ac-nowrap">{{ c.comprobante }}</td>
+                <td class="ac-cell-dim ac-num ac-nowrap">{{ c.fecha | date:'dd/MM/yyyy' }}</td>
+                <td class="ac-cell-dim ac-num ac-nowrap">{{ c.periodo | date:'MM/yyyy' }}</td>
+                <td class="col-comp-cob">
+                  <div class="ac-cob-cell">
+                    <span class="ac-cob-name" [title]="c.cobertura || ''">{{ c.cobertura || '-' }}</span>
+                    <span class="ac-cob-code ac-mono" *ngIf="c.codigoCobertura">({{ c.codigoCobertura }})</span>
+                  </div>
                 </td>
-                <td class="text-right" [class.val-debe]="c.debe > 0">
+                <td class="text-right ac-cell-amount ac-num ac-nowrap" [class.ac-text-sky]="c.debe > 0">
                   {{ c.debe > 0 ? ('$' + (c.debe | number:'1.2-2')) : '-' }}
                 </td>
-                <td class="text-right" [class.val-haber]="c.haber > 0">
+                <td class="text-right ac-cell-amount ac-num ac-nowrap" [class.ac-text-emerald]="c.haber > 0">
                   {{ c.haber > 0 ? ('$' + (c.haber | number:'1.2-2')) : '-' }}
                 </td>
-                <td>
-                  <span class="asoc-badge" *ngIf="c.comprobanteAsociado">🔗 {{ c.comprobanteAsociado }}</span>
-                  <span class="text-muted" *ngIf="!c.comprobanteAsociado">-</span>
+                <td class="col-comp-asoc">
+                  <span class="ac-asoc-pill ac-mono" *ngIf="c.comprobanteAsociado">
+                    <svg class="ac-ico ac-ico-xs"><use href="#ac-i-link2"/></svg>
+                    <span>{{ c.comprobanteAsociado }}</span>
+                  </span>
+                  <span class="ac-text-muted" *ngIf="!c.comprobanteAsociado">-</span>
                 </td>
-                <td>
-                  <span class="font-mono text-muted" *ngIf="c.asociadogrupo">#{{ c.asociadogrupo }}</span>
-                  <span class="text-muted" *ngIf="!c.asociadogrupo">-</span>
+                <td class="ac-nowrap">
+                  <span class="ac-mono ac-text-muted ac-cell-xs" *ngIf="c.asociadogrupo">#{{ c.asociadogrupo }}</span>
+                  <span class="ac-text-muted" *ngIf="!c.asociadogrupo">-</span>
                 </td>
               </tr>
               <tr *ngIf="comprobantesFiltrados.length === 0">
-                <td colspan="9" class="td-empty">
+                <td colspan="9" class="ac-m-empty">
                   No se encontraron comprobantes que coincidan con el filtro ingresado.
                 </td>
               </tr>
@@ -561,29 +753,30 @@
       </div>
 
       <!-- Pie del Modal con Confirmación de Importación y Exportación a Excel -->
-      <div class="modal-footer footer-preview-flex">
-        <button type="button" class="btn-modal-cancel" (click)="cerrarModalPrevisualizacion()">
-          Cancelar
+      <div class="ac-m-footer">
+        <button type="button"
+                class="ac-btn ac-m-btn-export"
+                (click)="exportarComprobantesExcel()"
+                [disabled]="exportandoComprobantes || !datosPrevisualizacion || datosPrevisualizacion.totalPendientes === 0"
+                title="Descargar todos los comprobantes candidatos a importar en archivo Excel (.xlsx)">
+          <svg class="ac-ico" *ngIf="!exportandoComprobantes"><use href="#ac-i-download"/></svg>
+          <svg class="ac-ico ac-spin" *ngIf="exportandoComprobantes"><use href="#ac-i-refresh"/></svg>
+          <span>
+            {{ exportandoComprobantes ? 'Generando Excel...' : 'Exportar a Excel (.xlsx)' }}
+          </span>
         </button>
 
-        <div class="footer-actions-right">
-          <button type="button" 
-                  class="btn-modal-export-excel" 
-                  (click)="exportarComprobantesExcel()" 
-                  [disabled]="exportandoComprobantes || !datosPrevisualizacion || datosPrevisualizacion.totalPendientes === 0"
-                  title="Descargar todos los comprobantes candidatos a importar en archivo Excel (.xlsx)">
-            <span class="btn-icon">{{ exportandoComprobantes ? '⏳' : '📥' }}</span>
-            <span class="btn-text">
-              {{ exportandoComprobantes ? 'Generando Excel...' : 'Exportar a Excel (.xlsx)' }}
-            </span>
+        <div class="ac-m-footer-right">
+          <button type="button" class="ac-btn ac-m-btn-cancel" (click)="cerrarModalPrevisualizacion()">
+            Cancelar
           </button>
 
-          <button type="button" 
-                  class="btn-modal-confirm-import" 
+          <button type="button"
+                  class="ac-btn ac-btn-primary ac-m-btn-confirm"
                   (click)="confirmarDesdePrevisualizacion()"
                   [disabled]="cargandoPrevisualizacion || exportandoComprobantes || !datosPrevisualizacion || datosPrevisualizacion.totalPendientes === 0">
-            <span class="btn-icon">🚀</span>
-            <span class="btn-text">
+            <svg class="ac-ico"><use href="#ac-i-check"/></svg>
+            <span class="ac-num">
               Confirmar e Importar Ahora ({{ datosPrevisualizacion?.totalPendientes | number }} comprobantes)
             </span>
           </button>
@@ -644,152 +837,175 @@
   </div>
 
   <!-- MODAL DE PREVISUALIZACIÓN DE PRESTACIONES (amb_liquidado) -->
-  <div class="modal-backdrop modal-preview-backdrop" *ngIf="mostrarModalPrevPrestaciones" (click)="cerrarModalPrevPrestaciones()">
-    <div class="modal-dialog modal-dialog-xl" (click)="$event.stopPropagation()">
-      <div class="modal-header header-preview header-prestaciones">
-        <div class="modal-title-group">
-          <span class="modal-icon">🩺</span>
+  <div class="modal-backdrop modal-preview-backdrop ac-m-backdrop" *ngIf="mostrarModalPrevPrestaciones" (click)="cerrarModalPrevPrestaciones()">
+    <div class="ac-m-dialog" (click)="$event.stopPropagation()">
+      <div class="ac-m-header">
+        <div class="ac-m-title-group">
+          <div class="ac-m-icon-box" aria-hidden="true">
+            <svg class="ac-ico ac-ico-lg"><use href="#ac-i-activity"/></svg>
+          </div>
           <div>
-            <h3 class="modal-title">Previsualización de Prestaciones a Importar</h3>
-            <span class="modal-subtitle">
+            <h3 class="ac-m-title">Previsualización de Prestaciones a Importar</h3>
+            <span class="ac-m-subtitle ac-num">
               Turnos ambulatorios e internaciones de Gestión pendientes de migración a amb_liquidado (Año {{ anioSeleccionado }})
             </span>
           </div>
         </div>
-        <button type="button" class="btn-close-modal" (click)="cerrarModalPrevPrestaciones()">✕</button>
+        <button type="button" class="ac-m-close" (click)="cerrarModalPrevPrestaciones()" aria-label="Cerrar" title="Cerrar">
+          <svg class="ac-ico"><use href="#ac-i-x"/></svg>
+        </button>
       </div>
 
       <!-- Estado de Carga -->
-      <div class="modal-body modal-preview-loading" *ngIf="cargandoPrevPrestaciones">
-        <div class="preview-spinner spinner-purple"></div>
-        <p class="loading-preview-text">Extrayendo prestaciones desde Gestión y verificando existencia en Débitos...</p>
-        <span class="loading-preview-sub">Consultando tur_prestaciones e int_prestaciones. Esto puede tomar unos segundos.</span>
+      <div class="ac-m-loading" *ngIf="cargandoPrevPrestaciones">
+        <div class="ac-m-spinner"></div>
+        <p class="ac-m-loading-text">Extrayendo prestaciones desde Gestión y verificando existencia en Débitos...</p>
+        <span class="ac-m-loading-sub">Consultando tur_prestaciones e int_prestaciones. Esto puede tomar unos segundos.</span>
       </div>
 
       <!-- Contenido de la Previsualización -->
-      <div class="modal-body modal-preview-body" *ngIf="!cargandoPrevPrestaciones && datosPrevPrestaciones">
+      <div class="ac-m-body" *ngIf="!cargandoPrevPrestaciones && datosPrevPrestaciones">
 
         <!-- Barra Superior de Métricas -->
-        <div class="preview-summary-bar">
-          <div class="summary-chip total-chip total-chip-prestaciones">
-            <span class="chip-label">Total a Importar:</span>
-            <span class="chip-value">{{ datosPrevPrestaciones.totalPendientes | number }}</span>
+        <div class="ac-m-summary">
+          <div class="ac-m-total">
+            <span class="ac-m-total-label">Total a Importar:</span>
+            <span class="ac-m-total-value ac-num">{{ datosPrevPrestaciones.totalPendientes | number }}</span>
           </div>
 
-          <div class="summary-chips-types">
-            <button type="button" 
-                    class="type-chip" 
-                    [class.type-chip-active]="filtroTipoPrevPrestaciones === 'TODOS'"
+          <div class="ac-m-chips">
+            <button type="button"
+                    class="ac-m-chip ac-num"
+                    [class.ac-m-chip-active]="filtroTipoPrevPrestaciones === 'TODOS' && !soloReimputacionesPrev"
                     (click)="seleccionarTipoPrestacion('TODOS')">
               TODOS ({{ datosPrevPrestaciones.totalPendientes | number }})
             </button>
-            <button type="button" 
-                    class="type-chip chip-ambulatorios"
-                    [class.type-chip-active]="filtroTipoPrevPrestaciones === 'Ambulatorios'"
+            <button type="button"
+                    class="ac-m-chip ac-num"
+                    [class.ac-m-chip-active]="filtroTipoPrevPrestaciones === 'Ambulatorios'"
                     (click)="seleccionarTipoPrestacion('Ambulatorios')">
-              🏥 Ambulatorios: {{ datosPrevPrestaciones.totalAmbulatorios | number }}
+              <svg class="ac-ico ac-ico-xs"><use href="#ac-i-stethoscope"/></svg>
+              <span>Ambulatorios: {{ datosPrevPrestaciones.totalAmbulatorios | number }}</span>
             </button>
-            <button type="button" 
-                    class="type-chip chip-internados"
-                    [class.type-chip-active]="filtroTipoPrevPrestaciones === 'Internados'"
+            <button type="button"
+                    class="ac-m-chip ac-num"
+                    [class.ac-m-chip-active]="filtroTipoPrevPrestaciones === 'Internados'"
                     (click)="seleccionarTipoPrestacion('Internados')">
-              🛏️ Internados: {{ datosPrevPrestaciones.totalInternados | number }}
+              <svg class="ac-ico ac-ico-xs"><use href="#ac-i-bed"/></svg>
+              <span>Internados: {{ datosPrevPrestaciones.totalInternados | number }}</span>
+            </button>
+            <button type="button"
+                    class="ac-m-chip ac-num"
+                    *ngIf="(datosPrevPrestaciones.totalReimputaciones || 0) > 0"
+                    [class.ac-m-chip-active]="soloReimputacionesPrev"
+                    (click)="toggleFiltroReimputaciones()"
+                    title="Filtrar solo prestaciones cuyo idregistro ya existe en otra factura anterior (combinable con Ambulatorios o Internados)">
+              <svg class="ac-ico ac-ico-xs"><use href="#ac-i-repeat"/></svg>
+              <span>Reimputaciones: {{ datosPrevPrestaciones.totalReimputaciones | number }}</span>
             </button>
           </div>
 
-          <div class="summary-totals-box">
-            <div class="tot-item">
-              <span class="tot-lbl">Total Neto:</span>
-              <span class="tot-val highlight-neto">{{ datosPrevPrestaciones.sumaTotalNeto | currency:'ARS':'symbol-narrow':'1.2-2' }}</span>
+          <div class="ac-m-totals">
+            <div class="ac-m-tot-item">
+              <span class="ac-m-tot-lbl">Total Neto</span>
+              <span class="ac-m-tot-val ac-text-sky ac-num">{{ datosPrevPrestaciones.sumaTotalNeto | currency:'ARS':'symbol-narrow':'1.2-2' }}</span>
             </div>
-            <div class="tot-item">
-              <span class="tot-lbl">Total General:</span>
-              <span class="tot-val highlight-total">{{ datosPrevPrestaciones.sumaTotal | currency:'ARS':'symbol-narrow':'1.2-2' }}</span>
+            <div class="ac-m-tot-item">
+              <span class="ac-m-tot-lbl">Total General</span>
+              <span class="ac-m-tot-val ac-text-emerald ac-num">{{ datosPrevPrestaciones.sumaTotal | currency:'ARS':'symbol-narrow':'1.2-2' }}</span>
             </div>
           </div>
         </div>
 
-        <!-- Barra de Búsqueda y Filtro Rápido -->
-        <div class="preview-search-row">
-          <div class="search-input-wrapper">
-            <span class="search-icon">🔍</span>
-            <input type="text" 
-                   class="input-search-preview" 
-                   [(ngModel)]="filtroTextoPrevPrestaciones" 
+        <!-- Barra de Búsqueda y Filtro Rápido (sin botón duplicado) -->
+        <div class="ac-m-search-row">
+          <div class="ac-m-search-wrap">
+            <svg class="ac-ico ac-m-search-ico"><use href="#ac-i-search"/></svg>
+            <input type="text"
+                   class="ac-m-search-input"
+                   [(ngModel)]="filtroTextoPrevPrestaciones"
                    placeholder="Buscar en la muestra por código, práctica, paciente, médico, factura o cobertura..." />
-            <button type="button" 
-                    class="btn-clear-search" 
-                    *ngIf="filtroTextoPrevPrestaciones" 
-                    (click)="filtroTextoPrevPrestaciones = ''">✕</button>
-          </div>
-          <div class="search-actions-group">
-            <div class="preview-count-label">
-              Mostrando <strong>{{ prestacionesFiltradas.length }}</strong> de {{ datosPrevPrestaciones.prestaciones.length }} prestaciones de la muestra
-            </div>
-            <button type="button" 
-                    class="btn-excel-export" 
-                    (click)="exportarPrestacionesExcel()" 
-                    [disabled]="exportandoPrestaciones || prestacionesFiltradas.length === 0"
-                    title="Exportar prestaciones visibles a archivo Excel (.xlsx)">
-              <span class="btn-icon">{{ exportandoPrestaciones ? '⏳' : '📊' }}</span>
-              <span>{{ exportandoPrestaciones ? 'Exportando...' : 'Exportar a Excel' }}</span>
+            <button type="button"
+                    class="ac-m-search-clear"
+                    *ngIf="filtroTextoPrevPrestaciones"
+                    (click)="filtroTextoPrevPrestaciones = ''"
+                    aria-label="Limpiar búsqueda">
+              <svg class="ac-ico ac-ico-sm"><use href="#ac-i-x"/></svg>
             </button>
+          </div>
+
+          <div class="ac-m-count ac-num">
+            Mostrando <strong>{{ prestacionesFiltradas.length }}</strong> de {{ datosPrevPrestaciones.prestaciones.length }} prestaciones de la muestra
           </div>
         </div>
 
         <!-- Tabla de Prestaciones Candidatas -->
-        <div class="preview-table-container">
-          <table class="preview-table">
+        <div class="ac-m-table-wrap">
+          <table class="ac-m-table ac-m-table-prest">
             <thead>
               <tr>
-                <th style="width: 110px;">Tipo</th>
-                <th style="width: 95px;">Fecha</th>
-                <th>Paciente</th>
-                <th>Código / Descripción</th>
-                <th>Médico Prestador</th>
-                <th>Factura Gestión</th>
-                <th style="width: 110px;">Vínculo Débitos</th>
-                <th style="width: 105px; text-align: right;">Total Neto</th>
-                <th style="width: 105px; text-align: right;">Total</th>
+                <th class="col-prest-tipo">Tipo</th>
+                <th class="col-prest-fecha">Fecha</th>
+                <th class="col-prest-pac">Paciente</th>
+                <th class="col-prest-cod">Código / Descripción</th>
+                <th class="col-prest-med">Médico Prestador</th>
+                <th class="col-prest-fac">Factura Gestión</th>
+                <th class="col-prest-vinc">Vínculo Débitos</th>
+                <th class="col-prest-monto text-right">Total Neto</th>
+                <th class="col-prest-monto text-right">Total</th>
               </tr>
             </thead>
             <tbody>
               <tr *ngFor="let p of prestacionesFiltradas">
-                <td>
-                  <span class="badge-tipo-prestacion" [class.badge-tipo-amb]="p.tiporegistro === 'Ambulatorios'" [class.badge-tipo-int]="p.tiporegistro === 'Internados'">
-                    {{ p.tiporegistro }}
-                  </span>
-                </td>
-                <td class="td-mono td-fecha">{{ p.fecha | date:'dd/MM/yyyy' }}</td>
-                <td>
-                  <div class="td-cell-lead">
-                    <span class="paciente-name">{{ p.paciente || '-' }}</span>
-                    <span class="paciente-carnet" *ngIf="p.carnet">Carnet: {{ p.carnet }}</span>
+                <td class="col-prest-tipo">
+                  <div class="ac-prest-badges">
+                    <span class="ac-tbadge ac-tbadge-upper ac-nowrap"
+                          [class.ac-tbadge-sky]="p.tiporegistro === 'Ambulatorios'"
+                          [class.ac-tbadge-indigo]="p.tiporegistro === 'Internados'">
+                      {{ p.tiporegistro }}
+                    </span>
+                    <span class="ac-tbadge ac-tbadge-amber ac-tbadge-inline ac-nowrap"
+                          *ngIf="p.esReimputacionOtraFactura"
+                          title="Este idregistro ya existía en otra factura y fue reimputado a esta factura en Gestión">
+                      <svg class="ac-ico ac-ico-2xs"><use href="#ac-i-repeat"/></svg>
+                      <span>Reimputación</span>
+                    </span>
                   </div>
                 </td>
-                <td>
-                  <div class="td-cell-lead">
-                    <span class="codigo-mono">{{ p.codigo || '-' }}</span>
-                    <span class="descripcion-text" [title]="p.descripcion">{{ p.descripcion || '-' }}</span>
+                <td class="ac-cell-dim ac-num ac-nowrap">{{ p.fecha | date:'dd/MM/yyyy' }}</td>
+                <td class="col-prest-pac">
+                  <div class="ac-cell-stack">
+                    <span class="ac-cell-strong ac-truncate" [title]="p.paciente || ''">{{ p.paciente || '-' }}</span>
+                    <span class="ac-cell-sub ac-mono" *ngIf="p.carnet">Carnet: {{ p.carnet }}</span>
                   </div>
                 </td>
-                <td>
-                  <span class="medico-name">{{ p.medico || '-' }}</span>
+                <td class="col-prest-cod">
+                  <div class="ac-cell-stack">
+                    <span class="ac-mono ac-text-sky ac-cell-code">{{ p.codigo || '-' }}</span>
+                    <span class="ac-cell-desc ac-line-clamp-1" [title]="p.descripcion">{{ p.descripcion || '-' }}</span>
+                  </div>
                 </td>
-                <td>
-                  <span class="factura-badge" *ngIf="p.facturaComprobante">{{ p.facturaComprobante }}</span>
-                  <span class="text-muted" *ngIf="!p.facturaComprobante">Sin factura</span>
+                <td class="col-prest-med">
+                  <span class="ac-cell-med ac-truncate" [title]="p.medico || ''">{{ p.medico || '-' }}</span>
                 </td>
-                <td>
-                  <span class="badge-vinc" [class.badge-vinc-ok]="p.facturaExisteEnDebitos" [class.badge-vinc-warn]="!p.facturaExisteEnDebitos">
-                    {{ p.facturaExisteEnDebitos ? '✓ Enlazada' : '⚠️ Sin Factura' }}
+                <td class="col-prest-fac ac-nowrap">
+                  <span class="ac-mono ac-cell-fac" *ngIf="p.facturaComprobante">{{ p.facturaComprobante }}</span>
+                  <span class="ac-text-muted ac-cell-xs" *ngIf="!p.facturaComprobante">Sin factura</span>
+                </td>
+                <td class="col-prest-vinc ac-nowrap">
+                  <span class="ac-vinc-badge ac-nowrap"
+                        [class.ac-vinc-ok]="p.facturaExisteEnDebitos"
+                        [class.ac-vinc-warn]="!p.facturaExisteEnDebitos">
+                    <svg class="ac-ico ac-ico-xs" *ngIf="p.facturaExisteEnDebitos"><use href="#ac-i-check-circle"/></svg>
+                    <svg class="ac-ico ac-ico-xs" *ngIf="!p.facturaExisteEnDebitos"><use href="#ac-i-alert-triangle"/></svg>
+                    <span>{{ p.facturaExisteEnDebitos ? 'Enlazada' : 'Sin Factura' }}</span>
                   </span>
                 </td>
-                <td class="td-monto td-mono">{{ p.totalNeto | currency:'ARS':'symbol-narrow':'1.2-2' }}</td>
-                <td class="td-monto td-mono td-monto-bold">{{ p.total | currency:'ARS':'symbol-narrow':'1.2-2' }}</td>
+                <td class="text-right ac-cell-amount ac-num ac-nowrap">{{ p.totalNeto | currency:'ARS':'symbol-narrow':'1.2-2' }}</td>
+                <td class="text-right ac-cell-amount ac-cell-strong ac-num ac-nowrap">{{ p.total | currency:'ARS':'symbol-narrow':'1.2-2' }}</td>
               </tr>
               <tr *ngIf="prestacionesFiltradas.length === 0">
-                <td colspan="9" class="td-empty">
+                <td colspan="9" class="ac-m-empty">
                   No se encontraron prestaciones que coincidan con los filtros aplicados.
                 </td>
               </tr>
@@ -800,29 +1016,30 @@
       </div>
 
       <!-- Footer Modal Prestaciones -->
-      <div class="modal-footer footer-preview-flex">
-        <button type="button" class="btn-modal-cancel" (click)="cerrarModalPrevPrestaciones()">
-          Cerrar
+      <div class="ac-m-footer">
+        <button type="button"
+                class="ac-btn ac-m-btn-export"
+                (click)="exportarPrestacionesExcel()"
+                [disabled]="exportandoPrestaciones || !prestacionesFiltradas.length"
+                title="Descargar las prestaciones candidatas a importar en archivo Excel (.xlsx)">
+          <svg class="ac-ico" *ngIf="!exportandoPrestaciones"><use href="#ac-i-download"/></svg>
+          <svg class="ac-ico ac-spin" *ngIf="exportandoPrestaciones"><use href="#ac-i-refresh"/></svg>
+          <span>
+            {{ exportandoPrestaciones ? 'Generando Excel...' : 'Exportar a Excel (.xlsx)' }}
+          </span>
         </button>
 
-        <div class="footer-actions-right">
-          <button type="button" 
-                  class="btn-modal-export-excel" 
-                  (click)="exportarPrestacionesExcel()" 
-                  [disabled]="exportandoPrestaciones || !prestacionesFiltradas.length"
-                  title="Descargar las prestaciones candidatas a importar en archivo Excel (.xlsx)">
-            <span class="btn-icon">{{ exportandoPrestaciones ? '⏳' : '📥' }}</span>
-            <span class="btn-text">
-              {{ exportandoPrestaciones ? 'Generando Excel...' : 'Exportar a Excel (.xlsx)' }}
-            </span>
+        <div class="ac-m-footer-right">
+          <button type="button" class="ac-btn ac-m-btn-cancel" (click)="cerrarModalPrevPrestaciones()">
+            Cerrar
           </button>
 
-          <button type="button" 
-                  class="btn-modal-confirm-import btn-confirm-prestaciones" 
+          <button type="button"
+                  class="ac-btn ac-btn-primary ac-m-btn-confirm"
                   (click)="confirmarDesdePrevisualizacionPrestaciones()"
                   [disabled]="cargandoPrevPrestaciones || !datosPrevPrestaciones || datosPrevPrestaciones.totalPendientes === 0">
-            <span class="btn-icon">🚀</span>
-            <span class="btn-text">
+            <svg class="ac-ico"><use href="#ac-i-check"/></svg>
+            <span class="ac-num">
               Confirmar e Importar Ahora ({{ datosPrevPrestaciones?.totalPendientes | number }} prestaciones)
             </span>
           </button>
@@ -873,6 +1090,22 @@
             <span class="summary-label">Huérfanas Previas Reconciliadas:</span>
             <span class="summary-value">+{{ resumenResultadoPrestaciones?.huerfanasPreviasReconciliadas | number }}</span>
           </div>
+          <div class="summary-item item-highlight-info" *ngIf="(resumenResultadoPrestaciones?.importadasRevinculadas || 0) > 0">
+            <span class="summary-label">Importadas Re-vinculadas a Fila Nativa:</span>
+            <span class="summary-value">{{ resumenResultadoPrestaciones?.importadasRevinculadas | number }}</span>
+          </div>
+          <div class="summary-item item-highlight-warning" *ngIf="(resumenResultadoPrestaciones?.manualesCoincidentesDetectadas || 0) > 0">
+            <span class="summary-label">Manuales Coincidentes (A Revisar):</span>
+            <span class="summary-value">{{ resumenResultadoPrestaciones?.manualesCoincidentesDetectadas | number }}</span>
+          </div>
+          <div class="summary-item item-highlight-success" *ngIf="(resumenResultadoPrestaciones?.prestacionesActualizadas || 0) > 0">
+            <span class="summary-label">Existentes Actualizadas desde Gestión:</span>
+            <span class="summary-value">{{ resumenResultadoPrestaciones?.prestacionesActualizadas | number }} ({{ resumenResultadoPrestaciones?.camposActualizados | number }} campos)</span>
+          </div>
+          <div class="summary-item item-highlight-warning" *ngIf="(resumenResultadoPrestaciones?.prestacionesBloqueadasNcNd || 0) > 0">
+            <span class="summary-label">Bloqueadas por NC/ND (Alertas):</span>
+            <span class="summary-value">⚠️ {{ resumenResultadoPrestaciones?.prestacionesBloqueadasNcNd | number }}</span>
+          </div>
           <div class="summary-item">
             <span class="summary-label">Tiempo de Ejecución:</span>
             <span class="summary-value">{{ resumenResultadoPrestaciones?.duracionMs | number }} ms</span>
@@ -881,9 +1114,331 @@
       </div>
 
       <div class="modal-footer">
+        <button type="button"
+                class="btn-modal-cancel"
+                *ngIf="resumenResultadoPrestaciones?.idModificacion"
+                (click)="verModificacionDesdeResultado(resumenResultadoPrestaciones?.idModificacion)">
+          📋 Ver Detalle de Modificaciones
+        </button>
         <button type="button" class="btn-modal-primary" (click)="cerrarModalResultadoPrestaciones()">Aceptar</button>
       </div>
     </div>
   </div>
+
+  <!-- MODAL UNIFICADO: SIMULACIÓN Y CONFIRMACIÓN DE CAMBIOS DESDE GESTIÓN -->
+  <div class="modal-backdrop modal-preview-backdrop" *ngIf="mostrarModalRefrescoCambios" (click)="cerrarModalRefrescoCambios()">
+    <div class="modal-dialog modal-dialog-xl modal-refresco-anual" (click)="$event.stopPropagation()">
+      <div class="modal-header header-preview header-refresco-cambios">
+        <div class="modal-title-group">
+          <span class="modal-icon">🔄</span>
+          <div>
+            <h3 class="modal-title">Detectar y Actualizar Cambios desde Gestión</h3>
+            <span class="modal-subtitle">
+              Año seleccionado: <strong>{{ anioSeleccionado }}</strong> — Simulación previa y confirmación controlada
+            </span>
+          </div>
+        </div>
+        <button type="button" class="btn-close-modal" (click)="cerrarModalRefrescoCambios()" [disabled]="simulandoRefrescoCambios || aplicandoRefrescoCambios">✕</button>
+      </div>
+
+      <div class="modal-body modal-preview-body">
+        <!-- Selector de alcance (Todo el año / Mes puntual) -->
+        <div class="refresco-scope-bar">
+          <div class="scope-options-group">
+            <label class="scope-radio-chip" [class.active]="alcanceRefrescoModo === 'ANIO'">
+              <input type="radio" name="alcanceRefresco" value="ANIO" [(ngModel)]="alcanceRefrescoModo"
+                     [disabled]="simulandoRefrescoCambios || aplicandoRefrescoCambios">
+              <span>📅 Todo el año {{ anioSeleccionado }}</span>
+            </label>
+            <label class="scope-radio-chip" [class.active]="alcanceRefrescoModo === 'MES'">
+              <input type="radio" name="alcanceRefresco" value="MES" [(ngModel)]="alcanceRefrescoModo"
+                     [disabled]="simulandoRefrescoCambios || aplicandoRefrescoCambios">
+              <span>🗓️ Mes puntual</span>
+            </label>
+            <select class="scope-month-select"
+                    *ngIf="alcanceRefrescoModo === 'MES'"
+                    [(ngModel)]="mesRefrescoSeleccionado"
+                    [disabled]="simulandoRefrescoCambios || aplicandoRefrescoCambios">
+              <option *ngFor="let m of mesesOpciones" [ngValue]="m.valor">{{ m.nombre }} {{ anioSeleccionado }}</option>
+            </select>
+          </div>
+
+          <button type="button"
+                  class="btn-preview-action btn-simular-refresco"
+                  (click)="simularRefrescoCambios()"
+                  [disabled]="simulandoRefrescoCambios || aplicandoRefrescoCambios">
+            <span class="btn-icon" [class.spinner]="simulandoRefrescoCambios">{{ simulandoRefrescoCambios ? '⏳' : '🔍' }}</span>
+            <span>{{ simulandoRefrescoCambios ? 'Simulando...' : 'Simular Cambios' }}</span>
+          </button>
+        </div>
+
+        <div class="refresco-info-note">
+          ℹ️ Revisa diferencias de <strong>código, descripción, cantidad, coseguro e importes</strong> contra Gestión.
+          Las prestaciones <strong>refacturadas en más de una factura</strong> conservan intacta la factura anterior, las
+          <strong>manuales / forzadas</strong> no se tocan, y las filas con <strong>NC o ND</strong> actualizan sus valores
+          de liquidación protegiendo 100% lo cargado por los operadores en <code>notadecredito</code> / <code>notadedebito</code>.
+        </div>
+
+        <div class="refresco-error-banner" *ngIf="errorRefrescoCambios">
+          ⚠️ {{ errorRefrescoCambios }}
+        </div>
+
+        <!-- Estado inicial antes de simular -->
+        <div class="refresco-initial-state" *ngIf="!simulandoRefrescoCambios && !datosSimulacionRefresco && !errorRefrescoCambios">
+          <div class="initial-icon">🔍</div>
+          <p class="initial-title">Seleccioná el alcance y presioná <strong>Simular Cambios</strong></p>
+          <span class="initial-sub">
+            Se consultará la base Gestión en modo solo lectura para previsualizar cada campo modificado antes de aplicar cambios.
+          </span>
+        </div>
+
+        <!-- Spinner durante simulación -->
+        <div class="modal-preview-loading" *ngIf="simulandoRefrescoCambios">
+          <div class="preview-spinner"></div>
+          <p class="loading-preview-text">Consultando Gestión y comparando prestaciones...</p>
+          <span class="loading-preview-sub">Verificando códigos, coseguros e importes del período seleccionado. Esto puede demorar unos segundos.</span>
+        </div>
+
+        <!-- Resultados de simulación -->
+        <ng-container *ngIf="!simulandoRefrescoCambios && datosSimulacionRefresco && datosSimulacionRefresco.exito">
+          <div class="refresco-kpis-grid">
+            <div class="refresco-kpi-card">
+              <span class="kpi-lbl">Facturas Evaluadas</span>
+              <strong class="kpi-val">{{ datosSimulacionRefresco.facturasEvaluadas | number }}</strong>
+              <span class="kpi-hint">{{ datosSimulacionRefresco.prestacionesEvaluadas | number }} prestaciones revisadas</span>
+            </div>
+            <div class="refresco-kpi-card kpi-ok">
+              <span class="kpi-lbl">Prestaciones a Actualizar</span>
+              <strong class="kpi-val">{{ datosSimulacionRefresco.prestacionesActualizadas | number }}</strong>
+              <span class="kpi-hint">{{ datosSimulacionRefresco.camposActualizados | number }} campos en total</span>
+            </div>
+            <div class="refresco-kpi-card kpi-nc">
+              <span class="kpi-lbl">Con NC/ND (Preservada)</span>
+              <strong class="kpi-val">{{ datosSimulacionRefresco.prestacionesConNcNdActualizadas || 0 | number }}</strong>
+              <span class="kpi-hint">{{ conteoSinNcNdSimulacion | number }} sin NC/ND</span>
+            </div>
+            <div class="refresco-kpi-card">
+              <span class="kpi-lbl">Total Actual → Proyectado</span>
+              <strong class="kpi-val kpi-val-mono">
+                {{ datosSimulacionRefresco.totalAntes | currency:'ARS':'symbol-narrow':'1.2-2':'es-AR' }}
+                →
+                {{ datosSimulacionRefresco.totalDespues | currency:'ARS':'symbol-narrow':'1.2-2':'es-AR' }}
+              </strong>
+              <span class="kpi-hint">{{ datosSimulacionRefresco.duracionMs | number }} ms</span>
+            </div>
+          </div>
+
+          <div class="refresco-truncado-banner" *ngIf="datosSimulacionRefresco.detallesTruncados">
+            ⚠️ Se muestran los primeros <strong>{{ datosSimulacionRefresco.detalles.length | number }}</strong> campos en pantalla
+            de <strong>{{ datosSimulacionRefresco.totalDetallesDetectados | number }}</strong> detectados.
+            Al confirmar se aplicarán <strong>todos</strong> los cambios; si querés inspeccionar un subconjunto completo, filtrá por <strong>Mes puntual</strong>.
+          </div>
+
+          <!-- Filtros de la simulación -->
+          <div class="refresco-filters-panel" *ngIf="datosSimulacionRefresco.detalles.length > 0">
+            <div class="refresco-filters-top-row">
+              <div class="summary-chips-types">
+                <button type="button" class="type-chip"
+                        [class.type-chip-active]="filtroEstadoRefresco === 'TODOS'"
+                        (click)="filtroEstadoRefresco = 'TODOS'">
+                  Todos ({{ datosSimulacionRefresco.detalles.length | number }})
+                </button>
+                <button type="button" class="type-chip chip-rc"
+                        [class.type-chip-active]="filtroEstadoRefresco === 'SIN_NC_ND'"
+                        (click)="filtroEstadoRefresco = 'SIN_NC_ND'">
+                  Sin NC/ND
+                </button>
+                <button type="button" class="type-chip chip-nd"
+                        [class.type-chip-active]="filtroEstadoRefresco === 'CON_NC_ND'"
+                        (click)="filtroEstadoRefresco = 'CON_NC_ND'">
+                  Con NC/ND (preservada)
+                </button>
+              </div>
+
+              <div class="refresco-inputs-row">
+                <div class="refresco-filter-input-box">
+                  <span class="filter-mini-icon">🩺</span>
+                  <input type="text"
+                         class="input-refresco-filter"
+                         [(ngModel)]="filtroPrestacionRefresco"
+                         placeholder="Filtrar por prestación (código, descripción o ID reg.)..." />
+                  <button type="button" class="btn-clear-mini" *ngIf="filtroPrestacionRefresco" (click)="filtroPrestacionRefresco = ''">✕</button>
+                </div>
+
+                <div class="refresco-filter-input-box">
+                  <span class="filter-mini-icon">👤</span>
+                  <input type="text"
+                         class="input-refresco-filter"
+                         [(ngModel)]="filtroPacienteRefresco"
+                         placeholder="Filtrar por paciente..." />
+                  <button type="button" class="btn-clear-mini" *ngIf="filtroPacienteRefresco" (click)="filtroPacienteRefresco = ''">✕</button>
+                </div>
+
+                <button type="button" class="btn-refresco-clear-all" (click)="limpiarFiltrosRefresco()">
+                  Limpiar filtros
+                </button>
+              </div>
+            </div>
+
+            <!-- Checkboxes por campo detectado -->
+            <div class="refresco-campos-checkboxes" *ngIf="camposDetectadosRefresco.length > 0">
+              <div class="campos-cb-header">
+                <span class="campos-cb-title">Campos detectados:</span>
+                <button type="button" class="btn-link-cb" (click)="seleccionarTodosCamposRefresco(true)">Todos</button>
+                <span class="cb-sep">·</span>
+                <button type="button" class="btn-link-cb" (click)="seleccionarTodosCamposRefresco(false)">Ninguno</button>
+                <span class="campos-cb-count">
+                  Mostrando <strong>{{ detallesRefrescoFiltrados.length | number }}</strong> de {{ datosSimulacionRefresco.detalles.length | number }}
+                </span>
+              </div>
+
+              <div class="campos-cb-list">
+                <label class="campo-checkbox-pill"
+                       *ngFor="let c of camposDetectadosRefresco"
+                       [class.checked]="camposSeleccionadosRefresco.has(c.tipo)">
+                  <input type="checkbox"
+                         [checked]="camposSeleccionadosRefresco.has(c.tipo)"
+                         (change)="toggleCampoRefresco(c.tipo)" />
+                  <span>{{ c.label }}</span>
+                  <span class="cb-badge">{{ c.count | number }}</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tabla ordenable -->
+          <div class="preview-table-container refresco-sim-table-wrap" *ngIf="datosSimulacionRefresco.detalles.length > 0">
+            <table class="preview-table refresco-sim-table">
+              <thead>
+                <tr>
+                  <th class="sortable-col" (click)="ordenarTablaRefresco('estado')">
+                    Estado
+                    <span class="sort-indicator">{{ ordenColumnaRefresco === 'estado' ? (ordenDireccionRefresco === 'asc' ? '▲' : '▼') : '⇅' }}</span>
+                  </th>
+                  <th class="sortable-col" (click)="ordenarTablaRefresco('comprobante')">
+                    Comprobante
+                    <span class="sort-indicator">{{ ordenColumnaRefresco === 'comprobante' ? (ordenDireccionRefresco === 'asc' ? '▲' : '▼') : '⇅' }}</span>
+                  </th>
+                  <th class="sortable-col" (click)="ordenarTablaRefresco('idregistro')">
+                    ID Reg.
+                    <span class="sort-indicator">{{ ordenColumnaRefresco === 'idregistro' ? (ordenDireccionRefresco === 'asc' ? '▲' : '▼') : '⇅' }}</span>
+                  </th>
+                  <th class="sortable-col" (click)="ordenarTablaRefresco('fechaPrestacion')">
+                    Fecha
+                    <span class="sort-indicator">{{ ordenColumnaRefresco === 'fechaPrestacion' ? (ordenDireccionRefresco === 'asc' ? '▲' : '▼') : '⇅' }}</span>
+                  </th>
+                  <th class="sortable-col" (click)="ordenarTablaRefresco('paciente')">
+                    Paciente
+                    <span class="sort-indicator">{{ ordenColumnaRefresco === 'paciente' ? (ordenDireccionRefresco === 'asc' ? '▲' : '▼') : '⇅' }}</span>
+                  </th>
+                  <th class="sortable-col" (click)="ordenarTablaRefresco('codigo')">
+                    Prestación
+                    <span class="sort-indicator">{{ ordenColumnaRefresco === 'codigo' ? (ordenDireccionRefresco === 'asc' ? '▲' : '▼') : '⇅' }}</span>
+                  </th>
+                  <th class="sortable-col" (click)="ordenarTablaRefresco('tipoModificacion')">
+                    Campo
+                    <span class="sort-indicator">{{ ordenColumnaRefresco === 'tipoModificacion' ? (ordenDireccionRefresco === 'asc' ? '▲' : '▼') : '⇅' }}</span>
+                  </th>
+                  <th class="sortable-col" (click)="ordenarTablaRefresco('valorPrevio')">
+                    Valor Actual
+                    <span class="sort-indicator">{{ ordenColumnaRefresco === 'valorPrevio' ? (ordenDireccionRefresco === 'asc' ? '▲' : '▼') : '⇅' }}</span>
+                  </th>
+                  <th class="sortable-col" (click)="ordenarTablaRefresco('valorNuevo')">
+                    Valor Gestión
+                    <span class="sort-indicator">{{ ordenColumnaRefresco === 'valorNuevo' ? (ordenDireccionRefresco === 'asc' ? '▲' : '▼') : '⇅' }}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let d of detallesRefrescoFiltrados"
+                    [class.row-con-nc]="d.estado === 'ACTUALIZABLE_CON_NC_ND'">
+                  <td>
+                    <span class="badge-estado-sim"
+                          [class.badge-sim-nc]="d.estado === 'ACTUALIZABLE_CON_NC_ND'"
+                          [class.badge-sim-ok]="d.estado !== 'ACTUALIZABLE_CON_NC_ND'">
+                      {{ d.estado === 'ACTUALIZABLE_CON_NC_ND' ? '📝 Con NC/ND (preservada)' : '✓ Actualizable' }}
+                    </span>
+                  </td>
+                  <td class="font-mono">{{ d.comprobante || '-' }}</td>
+                  <td class="font-mono">{{ d.idregistro ?? '-' }}</td>
+                  <td class="font-mono">{{ d.fechaPrestacion ? (d.fechaPrestacion | date:'dd/MM/yyyy') : '-' }}</td>
+                  <td class="td-paciente-clip" [title]="d.paciente || ''">{{ d.paciente || '-' }}</td>
+                  <td class="td-prest-clip" [title]="(d.codigo || '') + ' - ' + (d.descripcion || '')">
+                    <span class="codigo-mono" *ngIf="d.codigo">{{ d.codigo }}</span>
+                    <span class="desc-prest-mini">{{ d.descripcion || '-' }}</span>
+                  </td>
+                  <td><span class="campo-chip">{{ d.tipoModificacion }}</span></td>
+                  <td class="val-previo-sim">{{ d.valorPrevio || '—' }}</td>
+                  <td class="val-nuevo-sim">{{ d.valorNuevo || '—' }}</td>
+                </tr>
+                <tr *ngIf="detallesRefrescoFiltrados.length === 0">
+                  <td colspan="9" class="td-empty">
+                    No hay cambios que coincidan con los filtros aplicados.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="refresco-sin-cambios-ok" *ngIf="datosSimulacionRefresco.detalles.length === 0">
+            ✅ {{ datosSimulacionRefresco.mensaje }}
+          </div>
+        </ng-container>
+      </div>
+
+      <div class="modal-footer footer-preview-flex">
+        <button type="button" class="btn-modal-cancel"
+                (click)="cerrarModalRefrescoCambios()"
+                [disabled]="simulandoRefrescoCambios || aplicandoRefrescoCambios">
+          Cerrar
+        </button>
+
+        <div class="footer-actions-right">
+          <button type="button"
+                  class="btn-modal-export-excel"
+                  *ngIf="datosSimulacionRefresco && detallesRefrescoFiltrados.length > 0"
+                  (click)="exportarSimulacionRefrescoExcel()"
+                  [disabled]="exportandoRefrescoExcel || aplicandoRefrescoCambios">
+            <span class="btn-icon">{{ exportandoRefrescoExcel ? '⏳' : '📊' }}</span>
+            <span>{{ exportandoRefrescoExcel ? 'Exportando...' : 'Exportar Muestra a Excel' }}</span>
+          </button>
+
+          <button type="button"
+                  class="btn-modal-confirm-import"
+                  *ngIf="datosSimulacionRefresco && datosSimulacionRefresco.exito && datosSimulacionRefresco.prestacionesActualizadas > 0"
+                  (click)="confirmarRefrescoCambios()"
+                  [disabled]="aplicandoRefrescoCambios || simulandoRefrescoCambios">
+            <span class="btn-icon">{{ aplicandoRefrescoCambios ? '⏳' : '✅' }}</span>
+            <span>
+              {{ aplicandoRefrescoCambios
+                 ? 'Aplicando cambios...'
+                 : 'Confirmar y Actualizar (' + (datosSimulacionRefresco.prestacionesActualizadas | number) + ' prest.)' }}
+            </span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE HISTORIAL DE MODIFICACIONES DESDE GESTIÓN -->
+  <app-historial-modificaciones-modal
+    [visible]="mostrarModalHistorialModificaciones"
+    [idModificacionInicial]="idModificacionInicialHistorial"
+    (cerrar)="cerrarHistorialModificaciones()">
+  </app-historial-modificaciones-modal>
+
+  <!-- MODAL DE EQUIVALENCIAS DE CÓDIGOS DE PRESTACIONES -->
+  <app-equivalencias-codigos-modal
+    [visible]="mostrarModalEquivalencias"
+    (cerrar)="cerrarModalEquivalencias()"
+    (actualizado)="cargarEstadoEquivalencias()">
+  </app-equivalencias-codigos-modal>
+
+  <!-- MODAL DE EXTRACCIÓN DE DÉBITOS TRABAJADOS A EXCEL -->
+  <app-extraer-debitos-modal
+    [visible]="mostrarModalExtraerDebitos"
+    (cerrar)="cerrarModalExtraerDebitos()"
+    (exportacionExitosa)="onExportacionDebitosExitosa($event)">
+  </app-extraer-debitos-modal>
 
 </div>

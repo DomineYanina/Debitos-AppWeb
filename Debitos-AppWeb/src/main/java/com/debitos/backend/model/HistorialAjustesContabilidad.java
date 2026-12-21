@@ -15,6 +15,9 @@ public class HistorialAjustesContabilidad {
     @JoinColumn(name = "id_tipo_operacion", nullable = false)
     private TipoOperacion tipoOperacion;
 
+    @Column(name = "id_cabecera")
+    private Long idCabecera;
+
     @Column(nullable = false, length = 150)
     private String referencia;
 
@@ -35,7 +38,12 @@ public class HistorialAjustesContabilidad {
     }
 
     public HistorialAjustesContabilidad(TipoOperacion tipoOperacion, String referencia, String valorAnterior, String valorNuevo, String usuario) {
+        this(tipoOperacion, null, referencia, valorAnterior, valorNuevo, usuario);
+    }
+
+    public HistorialAjustesContabilidad(TipoOperacion tipoOperacion, Long idCabecera, String referencia, String valorAnterior, String valorNuevo, String usuario) {
         this.tipoOperacion = tipoOperacion;
+        this.idCabecera = idCabecera;
         this.referencia = referencia;
         this.valorAnterior = valorAnterior;
         this.valorNuevo = valorNuevo;
@@ -57,6 +65,14 @@ public class HistorialAjustesContabilidad {
 
     public void setTipoOperacion(TipoOperacion tipoOperacion) {
         this.tipoOperacion = tipoOperacion;
+    }
+
+    public Long getIdCabecera() {
+        return idCabecera;
+    }
+
+    public void setIdCabecera(Long idCabecera) {
+        this.idCabecera = idCabecera;
     }
 
     public String getReferencia() {

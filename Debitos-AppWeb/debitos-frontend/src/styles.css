@@ -48,9 +48,10 @@ html[data-theme="dark"] body {
   font-weight: normal;
   padding: 6px 10px;
   border-radius: 5px;
-  white-space: normal;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   word-wrap: break-word;
-  max-width: 250px;
+  max-width: min(280px, calc(100vw - 24px));
   width: max-content;
   text-align: center;
   line-height: 1.4;
@@ -263,3 +264,12 @@ html[data-theme="dark"] .login-container .modal-content input:autofill {
   caret-color: #2d3748 !important;
 }
 
+
+/* Tooltips de AG Grid con ajuste multilínea para mensajes largos */
+.ag-tooltip {
+  max-width: min(340px, calc(100vw - 24px)) !important;
+  white-space: pre-wrap !important;
+  word-wrap: break-word !important;
+  overflow-wrap: anywhere !important;
+  line-height: 1.45 !important;
+}

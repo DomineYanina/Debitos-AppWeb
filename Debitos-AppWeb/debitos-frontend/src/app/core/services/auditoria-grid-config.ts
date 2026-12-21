@@ -102,8 +102,27 @@ export class AuditoriaGridConfigService {
         headerClass: 'bg-gris',
         cellEditor: editorComponent,
         cellEditorParams: { grupos: motivosDebito },
+        valueFormatter: params => {
+          const val = params.value != null ? String(params.value).trim() : '';
+          if (val !== '') return val;
+          if (tieneDebitoDefinido(params.data) || (params.data?.importeDebitado != null && Number(params.data.importeDebitado) > 0)) {
+            return '⚠️ Falta motivo';
+          }
+          return '';
+        },
+        tooltipValueGetter: params => {
+          const val = params.value != null ? String(params.value).trim() : '';
+          if (val !== '') return val;
+          if (tieneDebitoDefinido(params.data) || (params.data?.importeDebitado != null && Number(params.data.importeDebitado) > 0)) {
+            return 'Esta prestación tiene un débito cargado pero aún no tiene Motivo de Débito asignado. Hacé doble clic para seleccionarlo.';
+          }
+          return '';
+        },
         cellClassRules: {
-          'bg-gris': params => !esSoloLectura && tieneDebitoDefinido(params.data),
+          'celda-motivo-faltante': params =>
+            (tieneDebitoDefinido(params.data) || (params.data?.importeDebitado != null && Number(params.data.importeDebitado) > 0)) &&
+            (!params.value || String(params.value).trim() === ''),
+          'bg-gris': params => !esSoloLectura && tieneDebitoDefinido(params.data) && !!params.value && String(params.value).trim() !== '',
           'bg-naranja': params => esSoloLectura || !tieneDebitoDefinido(params.data)
         }
       },
@@ -171,25 +190,50 @@ export class AuditoriaGridConfigService {
       {
         headerName: 'Motivo\nRefactura',
         field: 'motivoRefactura',
-        editable: params => !esSoloLectura && params.data?.debitoAceptado === 'NO',
+        editable: params => !esSoloLectura && tieneDebitoDefinido(params.data),
         headerClass: 'bg-gris',
         cellEditor: editorComponent,
         cellEditorParams: { grupos: motivosRefactura },
         cellClassRules: {
-          'bg-gris': params => !esSoloLectura && params.data?.debitoAceptado === 'NO',
-          'bg-naranja': params => esSoloLectura || params.data?.debitoAceptado !== 'NO'
+          'bg-gris': params => !esSoloLectura && tieneDebitoDefinido(params.data),
+          'bg-naranja': params => esSoloLectura || !tieneDebitoDefinido(params.data)
         }
       },
       {
         headerName: 'Imp.\nRefactura',
         field: 'importeRefactura',
-        editable: params => !esSoloLectura && params.data?.debitoAceptado === 'NO',
+        editable: params => !esSoloLectura && tieneDebitoDefinido(params.data),
         headerClass: 'bg-gris',
         width: 94,
-        valueFormatter: params => params.value != null ? `$${Number(params.value).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '',
+        valueFormatter: params => {
+          if (params.value != null && String(params.value).trim() !== '') {
+            return `$${Number(params.value).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+          }
+          const motRef = params.data?.motivoRefactura != null ? String(params.data.motivoRefactura).trim() : '';
+          if (tieneDebitoDefinido(params.data) && motRef !== '' && motRef !== 'Borrar' && motRef !== 'No aplica') {
+            return '⚠️ Sin importe';
+          }
+          return '';
+        },
+        tooltipValueGetter: params => {
+          if (params.value != null && String(params.value).trim() !== '') {
+            return `$${Number(params.value).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+          }
+          const motRef = params.data?.motivoRefactura != null ? String(params.data.motivoRefactura).trim() : '';
+          if (tieneDebitoDefinido(params.data) && motRef !== '' && motRef !== 'Borrar' && motRef !== 'No aplica') {
+            return 'Esta prestación tiene un Motivo de Refactura cargado pero aún no tiene Importe Refactura asignado. Hacé doble clic para completarlo.';
+          }
+          return '';
+        },
         cellClassRules: {
-          'bg-gris': params => !esSoloLectura && params.data?.debitoAceptado === 'NO',
-          'bg-naranja': params => esSoloLectura || params.data?.debitoAceptado !== 'NO'
+          'celda-motivo-faltante': params => {
+            const motRef = params.data?.motivoRefactura != null ? String(params.data.motivoRefactura).trim() : '';
+            return tieneDebitoDefinido(params.data) &&
+              motRef !== '' && motRef !== 'Borrar' && motRef !== 'No aplica' &&
+              (params.value == null || String(params.value).trim() === '');
+          },
+          'bg-gris': params => !esSoloLectura && tieneDebitoDefinido(params.data),
+          'bg-naranja': params => esSoloLectura || !tieneDebitoDefinido(params.data)
         }
       },
       {
@@ -198,7 +242,7 @@ export class AuditoriaGridConfigService {
         headerClass: 'bg-naranja',
         headerTooltip: 'Notas y aclaraciones sobre el proceso de refacturación',
         tooltipValueGetter: params => params.value || '',
-        editable: params => !esSoloLectura && params.data?.debitoAceptado === 'NO',
+        editable: params => !esSoloLectura && tieneDebitoDefinido(params.data),
         cellEditor: 'agLargeTextCellEditor',
         cellEditorPopup: true,
         cellEditorPopupPosition: 'under',
@@ -208,8 +252,8 @@ export class AuditoriaGridConfigService {
           cols: 30
         },
         cellClassRules: {
-          'bg-gris': params => !esSoloLectura && params.data?.debitoAceptado === 'NO',
-          'bg-naranja': params => esSoloLectura || params.data?.debitoAceptado !== 'NO'
+          'bg-gris': params => !esSoloLectura && tieneDebitoDefinido(params.data),
+          'bg-naranja': params => esSoloLectura || !tieneDebitoDefinido(params.data)
         }
       }
     );

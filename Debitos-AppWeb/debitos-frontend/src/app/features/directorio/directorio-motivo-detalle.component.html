@@ -4,7 +4,12 @@
   <header class="drilldown-header">
     <div class="breadcrumb-bar">
       <button type="button" class="btn-back" (click)="volverAlTablero()" title="Regresar al Tablero de Control">
-        ← Volver al Tablero Principal
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m12 19-7-7 7-7" />
+          <path d="M19 12H5" />
+        </svg>
+        <span>Volver al Tablero Principal</span>
       </button>
       <span class="breadcrumb-sep">/</span>
       <span class="breadcrumb-current">Detalle por Motivo</span>
@@ -14,12 +19,40 @@
       <div class="header-info">
         <h1 class="motivo-title">{{ motivo }}</h1>
         <div class="context-filters">
-          <span class="filter-pill">🏥 Cobertura: <strong>{{ codigoCobertura === 'TODAS' ? 'Todas las Instituciones' :
-              codigoCobertura }}</strong></span>
-          <span class="filter-pill" *ngIf="tipoDoc && tipoDoc !== 'TODOS'">Comprobante: <strong>{{ tipoDoc
-              }}</strong></span>
-          <span class="filter-pill" *ngIf="fechaDesde || fechaHasta">Período: <strong>{{ (fechaDesde |
-              date:'dd/MM/yyyy') || 'Inicio' }} - {{ (fechaHasta | date:'dd/MM/yyyy') || 'Hoy' }}</strong></span>
+          <span class="filter-pill">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z" />
+              <path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2" />
+              <path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2" />
+              <path d="M10 6h4" />
+              <path d="M10 10h4" />
+              <path d="M10 14h4" />
+              <path d="M10 18h4" />
+            </svg>
+            <span>Cobertura: <strong>{{ codigoCobertura === 'TODAS' ? 'Todas las Instituciones' : codigoCobertura }}</strong></span>
+          </span>
+          <span class="filter-pill" *ngIf="tipoDoc && tipoDoc !== 'TODOS'">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+              <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+              <path d="M10 9H8" />
+              <path d="M16 13H8" />
+              <path d="M16 17H8" />
+            </svg>
+            <span>Comprobante: <strong>{{ tipoDoc }}</strong></span>
+          </span>
+          <span class="filter-pill" *ngIf="fechaDesde || fechaHasta">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M8 2v4" />
+              <path d="M16 2v4" />
+              <rect width="18" height="18" x="3" y="4" rx="2" />
+              <path d="M3 10h18" />
+            </svg>
+            <span>Período: <strong>{{ (fechaDesde | date:'dd/MM/yyyy') || 'Inicio' }} - {{ (fechaHasta | date:'dd/MM/yyyy') || 'Hoy' }}</strong></span>
+          </span>
         </div>
       </div>
 
@@ -41,35 +74,47 @@
     <!-- Fila Superior: Búsqueda libre y contadores -->
     <div class="filters-top-row">
       <div class="search-input-wrapper">
-        <span class="search-icon">🔍</span>
+        <svg class="search-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
+          stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8" />
+          <path d="m21 21-4.3-4.3" />
+        </svg>
         <input type="text" class="form-control-search" [(ngModel)]="filtroBusqueda"
           placeholder="Buscar por paciente, carnet, código de prestación, médico o texto del comentario...">
       </div>
+
       <div class="results-info">
-        <span class="results-count">
-          Mostrando <strong>{{ prestacionesFiltradas.length }}</strong> de {{ prestaciones.length }} prestaciones
-        </span>
         <span *ngIf="hayFiltrosActivos" class="filtered-amount-pill">
           Total Filtrado: <strong>{{ formatearMoneda(totalMontoFiltrado) }}</strong>
         </span>
         <button *ngIf="hayFiltrosActivos" type="button" class="btn-clear-filters" (click)="limpiarFiltros()"
           title="Restablecer todos los filtros">
-          ✕ Limpiar Filtros
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18" />
+            <path d="m6 6 12 12" />
+          </svg>
+          <span>Limpiar Filtros</span>
         </button>
+        <span class="results-count">
+          Mostrando <strong>{{ prestacionesFiltradas.length }}</strong> de {{ prestaciones.length }} prestaciones
+        </span>
         <button type="button" id="btn-export-motivo-detalle" class="btn-export-excel"
           [disabled]="cargando || exportandoExcel || prestacionesFiltradas.length === 0"
           (click)="exportarExcel()"
           title="Exportar prestaciones debitadas a Excel (.xlsx)">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round"
-              d="M12 10v6m0 0l-3-3m3 3l3-3M3 17V7a2 2 0 012-2h6l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" x2="12" y1="15" y2="3" />
           </svg>
           <span>{{ exportandoExcel ? 'Exportando...' : 'Exportar a Excel' }}</span>
         </button>
       </div>
     </div>
 
-    <!-- Fila Inferior: Desplegables alimentados dinámicamente -->
+    <!-- Fila Inferior: Grilla Responsiva de Filtros (8 Columnas en Desktop) -->
     <div class="filters-dropdowns-row">
       <!-- 1. Calendario Fecha Desde -->
       <div class="filter-item">
@@ -163,62 +208,119 @@
       <p>No se encontraron prestaciones debitadas para el motivo y filtros seleccionados.</p>
     </div>
 
+    <div *ngIf="!cargando && prestaciones.length > 0 && prestacionesFiltradas.length === 0" class="empty-state empty-state-filtered">
+      <p>Ninguna prestación coincide con los filtros aplicados.</p>
+      <button type="button" class="btn-clear-filters" (click)="limpiarFiltros()" title="Restablecer todos los filtros">
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M18 6 6 18" />
+          <path d="m6 6 12 12" />
+        </svg>
+        <span>Limpiar Filtros</span>
+      </button>
+    </div>
+
     <div *ngIf="!cargando && prestacionesFiltradas.length > 0" class="table-responsive">
       <table class="table-drilldown">
         <thead>
           <tr>
-            <th class="sortable-col text-nowrap" [class.col-sorted]="columnaOrden === 'comprobante'"
+            <th class="sortable-col col-comprobante" [class.col-sorted]="columnaOrden === 'comprobante'"
               (click)="ordenar('comprobante')" title="Ordenar por Comprobante NC">
-              Comprobante NC <span class="sort-indicator" [class.active]="columnaOrden === 'comprobante'">
-                {{ columnaOrden === 'comprobante' ? (direccionOrden === 'asc' ? '▲' : '▼') : '↕' }}
+              <span class="th-inner">
+                <span>Comprobante NC</span>
+                <span class="sort-indicator" [class.active]="columnaOrden === 'comprobante'">
+                  <svg *ngIf="columnaOrden !== 'comprobante'" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>
+                  <svg *ngIf="columnaOrden === 'comprobante' && direccionOrden === 'asc'" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>
+                  <svg *ngIf="columnaOrden === 'comprobante' && direccionOrden === 'desc'" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </span>
               </span>
             </th>
-            <th class="sortable-col text-nowrap" [class.col-sorted]="columnaOrden === 'fecha'"
+            <th class="sortable-col col-fecha" [class.col-sorted]="columnaOrden === 'fecha'"
               (click)="ordenar('fecha')" title="Ordenar por Fecha">
-              Fecha <span class="sort-indicator" [class.active]="columnaOrden === 'fecha'">
-                {{ columnaOrden === 'fecha' ? (direccionOrden === 'asc' ? '▲' : '▼') : '↕' }}
+              <span class="th-inner">
+                <span>Fecha</span>
+                <span class="sort-indicator" [class.active]="columnaOrden === 'fecha'">
+                  <svg *ngIf="columnaOrden !== 'fecha'" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>
+                  <svg *ngIf="columnaOrden === 'fecha' && direccionOrden === 'asc'" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>
+                  <svg *ngIf="columnaOrden === 'fecha' && direccionOrden === 'desc'" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </span>
               </span>
             </th>
-            <th class="sortable-col text-nowrap" [class.col-sorted]="columnaOrden === 'paciente'"
+            <th class="sortable-col col-paciente" [class.col-sorted]="columnaOrden === 'paciente'"
               (click)="ordenar('paciente')" title="Ordenar por Paciente / Carnet">
-              Paciente / Carnet <span class="sort-indicator" [class.active]="columnaOrden === 'paciente'">
-                {{ columnaOrden === 'paciente' ? (direccionOrden === 'asc' ? '▲' : '▼') : '↕' }}
+              <span class="th-inner">
+                <span>Paciente / Carnet</span>
+                <span class="sort-indicator" [class.active]="columnaOrden === 'paciente'">
+                  <svg *ngIf="columnaOrden !== 'paciente'" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>
+                  <svg *ngIf="columnaOrden === 'paciente' && direccionOrden === 'asc'" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>
+                  <svg *ngIf="columnaOrden === 'paciente' && direccionOrden === 'desc'" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </span>
               </span>
             </th>
-            <th class="sortable-col text-nowrap" [class.col-sorted]="columnaOrden === 'plan'"
+            <th class="sortable-col col-plan" [class.col-sorted]="columnaOrden === 'plan'"
               (click)="ordenar('plan')" title="Ordenar por Plan & Médico">
-              Plan & Médico <span class="sort-indicator" [class.active]="columnaOrden === 'plan'">
-                {{ columnaOrden === 'plan' ? (direccionOrden === 'asc' ? '▲' : '▼') : '↕' }}
+              <span class="th-inner">
+                <span>Plan &amp; Médico</span>
+                <span class="sort-indicator" [class.active]="columnaOrden === 'plan'">
+                  <svg *ngIf="columnaOrden !== 'plan'" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>
+                  <svg *ngIf="columnaOrden === 'plan' && direccionOrden === 'asc'" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>
+                  <svg *ngIf="columnaOrden === 'plan' && direccionOrden === 'desc'" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </span>
               </span>
             </th>
-            <th class="sortable-col text-nowrap" [class.col-sorted]="columnaOrden === 'prestacion'"
+            <th class="sortable-col col-prestacion" [class.col-sorted]="columnaOrden === 'prestacion'"
               (click)="ordenar('prestacion')" title="Ordenar por Prestación Médica">
-              Prestación Médica <span class="sort-indicator" [class.active]="columnaOrden === 'prestacion'">
-                {{ columnaOrden === 'prestacion' ? (direccionOrden === 'asc' ? '▲' : '▼') : '↕' }}
+              <span class="th-inner">
+                <span>Prestación Médica</span>
+                <span class="sort-indicator" [class.active]="columnaOrden === 'prestacion'">
+                  <svg *ngIf="columnaOrden !== 'prestacion'" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>
+                  <svg *ngIf="columnaOrden === 'prestacion' && direccionOrden === 'asc'" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>
+                  <svg *ngIf="columnaOrden === 'prestacion' && direccionOrden === 'desc'" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </span>
               </span>
             </th>
-            <th class="sortable-col text-nowrap" [class.col-sorted]="columnaOrden === 'motivo'"
+            <th class="sortable-col col-motivo" [class.col-sorted]="columnaOrden === 'motivo'"
               (click)="ordenar('motivo')" title="Ordenar por Motivo de Débito">
-              Motivo de Débito <span class="sort-indicator" [class.active]="columnaOrden === 'motivo'">
-                {{ columnaOrden === 'motivo' ? (direccionOrden === 'asc' ? '▲' : '▼') : '↕' }}
+              <span class="th-inner">
+                <span>Motivo de Débito</span>
+                <span class="sort-indicator" [class.active]="columnaOrden === 'motivo'">
+                  <svg *ngIf="columnaOrden !== 'motivo'" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>
+                  <svg *ngIf="columnaOrden === 'motivo' && direccionOrden === 'asc'" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>
+                  <svg *ngIf="columnaOrden === 'motivo' && direccionOrden === 'desc'" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </span>
               </span>
             </th>
-            <th class="sortable-col text-nowrap" [class.col-sorted]="columnaOrden === 'comentarios'"
+            <th class="sortable-col col-comentarios" [class.col-sorted]="columnaOrden === 'comentarios'"
               (click)="ordenar('comentarios')" title="Ordenar por Comentarios del Operador">
-              Comentarios del Operador (Texto Libre) <span class="sort-indicator" [class.active]="columnaOrden === 'comentarios'">
-                {{ columnaOrden === 'comentarios' ? (direccionOrden === 'asc' ? '▲' : '▼') : '↕' }}
+              <span class="th-inner">
+                <span>Comentarios del Operador (Texto Libre)</span>
+                <span class="sort-indicator" [class.active]="columnaOrden === 'comentarios'">
+                  <svg *ngIf="columnaOrden !== 'comentarios'" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>
+                  <svg *ngIf="columnaOrden === 'comentarios' && direccionOrden === 'asc'" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>
+                  <svg *ngIf="columnaOrden === 'comentarios' && direccionOrden === 'desc'" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </span>
               </span>
             </th>
-            <th class="sortable-col text-right text-nowrap" [class.col-sorted]="columnaOrden === 'importe'"
+            <th class="sortable-col text-right col-importe" [class.col-sorted]="columnaOrden === 'importe'"
               (click)="ordenar('importe')" title="Ordenar por Importe Debitado">
-              Importe Debitado <span class="sort-indicator" [class.active]="columnaOrden === 'importe'">
-                {{ columnaOrden === 'importe' ? (direccionOrden === 'asc' ? '▲' : '▼') : '↕' }}
+              <span class="th-inner th-inner-right">
+                <span>Importe Debitado</span>
+                <span class="sort-indicator" [class.active]="columnaOrden === 'importe'">
+                  <svg *ngIf="columnaOrden !== 'importe'" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>
+                  <svg *ngIf="columnaOrden === 'importe' && direccionOrden === 'asc'" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>
+                  <svg *ngIf="columnaOrden === 'importe' && direccionOrden === 'desc'" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </span>
               </span>
             </th>
-            <th class="sortable-col text-center text-nowrap" [class.col-sorted]="columnaOrden === 'aceptado'"
+            <th class="sortable-col text-center col-aceptado" [class.col-sorted]="columnaOrden === 'aceptado'"
               (click)="ordenar('aceptado')" title="Ordenar por Aceptado">
-              Aceptado <span class="sort-indicator" [class.active]="columnaOrden === 'aceptado'">
-                {{ columnaOrden === 'aceptado' ? (direccionOrden === 'asc' ? '▲' : '▼') : '↕' }}
+              <span class="th-inner th-inner-center">
+                <span>Aceptado</span>
+                <span class="sort-indicator" [class.active]="columnaOrden === 'aceptado'">
+                  <svg *ngIf="columnaOrden !== 'aceptado'" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>
+                  <svg *ngIf="columnaOrden === 'aceptado' && direccionOrden === 'asc'" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>
+                  <svg *ngIf="columnaOrden === 'aceptado' && direccionOrden === 'desc'" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </span>
               </span>
             </th>
           </tr>
@@ -227,18 +329,18 @@
           <tr *ngFor="let p of prestacionesFiltradas">
 
             <!-- Comprobante NC -->
-            <td>
+            <td class="col-comprobante">
               <div class="doc-badge-wrapper">
                 <span class="badge-nc">{{ p.tipoDoc || 'NC' }}</span>
-                <strong>{{ formatearComprobante(p.letraDoc, p.ptovtaDoc, p.numeroDoc) }}</strong>
+                <strong class="doc-number">{{ formatearComprobante(p.letraDoc, p.ptovtaDoc, p.numeroDoc) }}</strong>
               </div>
             </td>
 
             <!-- Fecha de la Prestación -->
-            <td class="text-nowrap">{{ (p.fechaPrestacion || p.fechaDoc) | date:'dd/MM/yyyy' }}</td>
+            <td class="col-fecha cell-fecha">{{ (p.fechaPrestacion || p.fechaDoc) | date:'dd/MM/yyyy' }}</td>
 
             <!-- Paciente & Carnet -->
-            <td>
+            <td class="col-paciente">
               <div class="patient-info">
                 <strong class="patient-name">{{ p.paciente || 'S/D' }}</strong>
                 <span class="patient-carnet">{{ p.carnet || 'Sin Carnet' }}</span>
@@ -246,7 +348,7 @@
             </td>
 
             <!-- Plan & Médico -->
-            <td>
+            <td class="col-plan">
               <div class="medical-info">
                 <span class="plan-badge">{{ p.plan || 'General' }}</span>
                 <span class="medico-name">{{ p.medico || p.efector || 'Efector S/D' }}</span>
@@ -254,7 +356,7 @@
             </td>
 
             <!-- Prestación -->
-            <td>
+            <td class="col-prestacion">
               <div class="prestation-info">
                 <code class="code-pill">{{ p.codigo }}</code>
                 <span class="desc-text">{{ p.descripcion }}</span>
@@ -262,25 +364,23 @@
             </td>
 
             <!-- Motivo de Débito -->
-            <td>
+            <td class="col-motivo">
               <span class="motivo-highlight">{{ p.motivoDebito }}</span>
             </td>
 
-            <!-- Comentarios del Operador (Texto libre) -->
-            <td>
-              <div class="operator-comment-box"
-                [class.no-comment]="!p.comentariosDebito || p.comentariosDebito.trim() === ''">
-                <span class="comment-text">{{ p.comentariosDebito || 'Sin observaciones registradas' }}</span>
-              </div>
+            <!-- Comentarios del Operador (Solo lectura, sin caja con borde azul) -->
+            <td class="col-comentarios">
+              <span class="comment-text"
+                [class.no-comment]="!p.comentariosDebito || p.comentariosDebito.trim() === ''">{{ p.comentariosDebito || 'Sin comentarios' }}</span>
             </td>
 
             <!-- Importe Debitado -->
-            <td class="text-right font-weight-bold color-debito text-nowrap">
+            <td class="col-importe text-right color-debito">
               {{ formatearMoneda(p.importeDebitado) }}
             </td>
 
             <!-- Estado Débito Aceptado -->
-            <td class="text-center">
+            <td class="col-aceptado text-center">
               <span class="status-badge" [class.badge-aceptado]="p.debitoAceptado === true"
                 [class.badge-rechazado]="p.debitoAceptado !== true">
                 {{ p.debitoAceptado === true ? 'SÍ (Pérdida)' : 'NO (Refacturable)' }}

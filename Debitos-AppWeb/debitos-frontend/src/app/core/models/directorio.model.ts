@@ -93,6 +93,66 @@ export interface DirectorioPrestacionDetalle {
   importeDebitado: number;
   debitoAceptado: boolean | null;
   operador?: string;
+
+  // Bloque 1: notadecredito
+  motivoRefactura?: string;
+  importeRefactura?: number;
+  prestacionEnglobante?: string;
+  usuarioAuditor?: string;
+  comentariosRefactura?: string;
+  fechaRegistroDebito?: string;
+
+  // Bloque 2: cabecera NC
+  ncTipo?: string;
+  ncLetra?: string;
+  ncPtovta?: number;
+  ncNumero?: number;
+  ncFechaEmision?: string;
+  ncPeriodo?: string;
+  ncDebe?: number;
+  ncHaber?: number;
+  ncTipoRegistro?: string;
+  ncCodigoCobertura?: string;
+  ncCobertura?: string;
+
+  // Bloque 3: amb_liquidado
+  nroDoc?: number | string;
+  hc?: string;
+  cantidad?: number;
+  coseguro?: number;
+  reintegro?: number;
+  impNoCubierto?: number;
+  periodoPrestacion?: string;
+  especialista?: number;
+  ayudantes?: number;
+  anestesista?: number;
+  gastos?: number;
+  iva?: number;
+  total?: number;
+  totalNeto?: number;
+  nroInternacion?: number | string;
+  fechaIngreso?: string;
+  fechaEgreso?: string;
+  opeRecepcion?: string;
+  vo?: string;
+  especialidad?: string;
+  servEspe?: string;
+  derivador?: string;
+  grupo?: string;
+  centrocosto?: string;
+  tipoInternacion?: string;
+  progUrg?: string;
+  operadorLiquida?: string;
+
+  // Bloque 4: cabecera Factura
+  facturaTipo?: string;
+  facturaLetra?: string;
+  facturaPtovta?: number;
+  facturaNumero?: number;
+  facturaFechaEmision?: string;
+  facturaPeriodo?: string;
+  facturaDebe?: number;
+  facturaHaber?: number;
 }
 
 /** Interfaces para gráficos financieros (Chart.js / ng2-charts) */

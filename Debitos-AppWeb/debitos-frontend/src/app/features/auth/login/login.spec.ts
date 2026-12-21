@@ -82,7 +82,7 @@ describe('LoginComponent', () => {
     expect(component.cargando).toBe(false);
   });
 
-  it('debería mostrar mensaje de servidor no disponible si el status es 0 o 500', () => {
+  it('debería diferenciar error de conexión (status 0) de error interno del servidor (status 500)', () => {
     const errorServerDown = new HttpErrorResponse({ status: 0, statusText: 'Unknown Error' });
     mockAuthService.loginResult = throwError(() => errorServerDown);
 
@@ -91,6 +91,11 @@ describe('LoginComponent', () => {
 
     expect(component.mensajeError).toBe('El servidor no está disponible. Por favor, verifique que el servicio esté activo o intente más tarde.');
     expect(component.cargando).toBe(false);
+
+    const error500 = new HttpErrorResponse({ status: 500, statusText: 'Internal Server Error' });
+    mockAuthService.loginResult = throwError(() => error500);
+    component.onSubmit();
+    expect(component.mensajeError).toBe('El servidor devolvió un error interno (500). Por favor, intente nuevamente o revise los logs del servicio.');
 
     // Status desconocido
     const errorGenerico = new HttpErrorResponse({ status: 418, statusText: 'Teapot' });

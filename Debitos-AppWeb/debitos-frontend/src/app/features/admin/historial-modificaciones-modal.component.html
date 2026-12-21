@@ -1,0 +1,199 @@
+<div class="hist-modal-backdrop" *ngIf="visible" (click)="onCerrar()">
+  <div class="hist-modal-dialog" (click)="$event.stopPropagation()">
+
+    <div class="hist-modal-header">
+      <div class="hist-title-group">
+        <span class="hist-icon">📋</span>
+        <div>
+          <h3 class="hist-title">
+            Historial de Modificaciones desde Gestión
+            <span class="hist-comprobante-chip" *ngIf="comprobanteTitulo">{{ comprobanteTitulo }}</span>
+          </h3>
+          <span class="hist-subtitle">
+            Trazabilidad de actualizaciones en <code>amb_liquidado</code> y alertas bloqueadas por NC/ND
+          </span>
+        </div>
+      </div>
+      <button type="button" class="btn-close-hist" (click)="onCerrar()" title="Cerrar">✕</button>
+    </div>
+
+    <!-- Barra de filtros superiores -->
+    <div class="hist-filters-bar">
+      <div class="hist-filter-field">
+        <label for="hist-origen">Origen</label>
+        <select id="hist-origen" [(ngModel)]="filtroOrigen" (change)="cargarHistorial()">
+          <option value="TODOS">Todos</option>
+          <option value="SYNC_AUTO">Cron Nocturno</option>
+          <option value="SYNC_MANUAL">Sync Manual</option>
+          <option value="FACTURA_MANUAL">Refresco Factura</option>
+          <option value="AMB_LEGACY_MANUAL">Saneamiento Amb. OPEN</option>
+          <option value="SQL_MANUAL">Script SQL</option>
+        </select>
+      </div>
+
+      <div class="hist-filter-field">
+        <label for="hist-desde">Desde</label>
+        <input id="hist-desde" type="date" [(ngModel)]="filtroFechaDesde" (change)="cargarHistorial()">
+      </div>
+
+      <div class="hist-filter-field">
+        <label for="hist-hasta">Hasta</label>
+        <input id="hist-hasta" type="date" [(ngModel)]="filtroFechaHasta" (change)="cargarHistorial()">
+      </div>
+
+      <label class="hist-checkbox-label">
+        <input type="checkbox" [(ngModel)]="soloConAlertas" (change)="cargarHistorial()">
+        <span>Solo con alertas NC/ND</span>
+      </label>
+
+      <button type="button" class="btn-hist-buscar" (click)="cargarHistorial()" [disabled]="cargandoLotes">
+        {{ cargandoLotes ? 'Consultando...' : 'Actualizar' }}
+      </button>
+    </div>
+
+    <div class="hist-error-banner" *ngIf="errorCarga">
+      ⚠️ {{ errorCarga }}
+    </div>
+
+    <!-- Cuerpo Maestro-Detalle -->
+    <div class="hist-body-split">
+
+      <!-- Columna Izquierda: Ejecuciones -->
+      <aside class="hist-master-col">
+        <div class="hist-col-header">
+          <strong>Ejecuciones ({{ lotes.length }})</strong>
+        </div>
+
+        <div class="hist-loading" *ngIf="cargandoLotes">
+          Cargando historial...
+        </div>
+
+        <div class="hist-empty" *ngIf="!cargandoLotes && lotes.length === 0">
+          No se registran modificaciones con los filtros actuales.
+        </div>
+
+        <div class="hist-lotes-list" *ngIf="!cargandoLotes && lotes.length > 0">
+          <button type="button"
+                  class="hist-lote-card"
+                  *ngFor="let lote of lotes"
+                  [class.activo]="loteSeleccionado?.id === lote.id"
+                  (click)="seleccionarLote(lote)">
+            <div class="lote-top-row">
+              <span class="lote-id">#{{ lote.id }}</span>
+              <span class="lote-origen-badge" [attr.data-origen]="lote.origen">
+                {{ etiquetaOrigen(lote.origen) }}
+              </span>
+              <span class="lote-fecha">{{ lote.fechaHora | date:'dd/MM/yyyy HH:mm' }}</span>
+            </div>
+
+            <div class="lote-meta-row">
+              <span class="lote-scope" *ngIf="lote.comprobante">{{ lote.comprobante }}</span>
+              <span class="lote-scope" *ngIf="!lote.comprobante">Proceso anual {{ lote.anioProcesado || '' }}</span>
+              <span class="lote-user" *ngIf="lote.usuario">por {{ lote.usuario }}</span>
+            </div>
+
+            <div class="lote-chips-row">
+              <span class="chip-stat chip-ok">{{ lote.cantidadPrestaciones }} prest.</span>
+              <span class="chip-stat chip-neutral">{{ lote.cantidadCambios }} campos</span>
+              <span class="chip-stat chip-warn" *ngIf="lote.cantidadBloqueadas > 0">
+                ⚠️ {{ lote.cantidadBloqueadas }} bloq. NC/ND
+              </span>
+            </div>
+          </button>
+        </div>
+      </aside>
+
+      <!-- Columna Derecha: Detalle de campos -->
+      <section class="hist-detail-col">
+        <div class="hist-detail-toolbar" *ngIf="loteSeleccionado">
+          <div class="detail-filters-left">
+            <div class="estado-pills">
+              <button type="button" class="pill-btn" [class.active]="filtroEstadoDetalle === 'TODOS'"
+                      (click)="filtroEstadoDetalle = 'TODOS'">
+                Todos ({{ detalles.length }})
+              </button>
+              <button type="button" class="pill-btn" [class.active]="filtroEstadoDetalle === 'APLICADA'"
+                      (click)="filtroEstadoDetalle = 'APLICADA'">
+                Aplicadas ({{ detalles.length - totalBloqueadasEnDetalle }})
+              </button>
+              <button type="button" class="pill-btn" *ngIf="totalAplicadasConNcNdEnDetalle > 0"
+                      [class.active]="filtroEstadoDetalle === 'APLICADA_CON_NC_ND'"
+                      (click)="filtroEstadoDetalle = 'APLICADA_CON_NC_ND'">
+                Con NC/ND ({{ totalAplicadasConNcNdEnDetalle }})
+              </button>
+              <button type="button" class="pill-btn pill-warn" [class.active]="filtroEstadoDetalle === 'BLOQUEADA_NC_ND'"
+                      (click)="filtroEstadoDetalle = 'BLOQUEADA_NC_ND'">
+                ⚠️ Bloqueadas NC/ND ({{ totalBloqueadasEnDetalle }})
+              </button>
+            </div>
+
+            <input type="text"
+                   class="detail-search-input"
+                   [(ngModel)]="filtroTextoDetalle"
+                   placeholder="Filtrar por paciente, idregistro, campo, valor...">
+          </div>
+
+          <button type="button"
+                  class="btn-hist-excel"
+                  (click)="exportarDetalleExcel()"
+                  [disabled]="detallesFiltrados.length === 0 || exportandoExcel">
+            {{ exportandoExcel ? 'Generando...' : '📊 Exportar Excel' }}
+          </button>
+        </div>
+
+        <div class="hist-obs-bar" *ngIf="loteSeleccionado?.observaciones">
+          {{ loteSeleccionado?.observaciones }}
+        </div>
+
+        <div class="hist-loading" *ngIf="cargandoDetalle">
+          Cargando detalle de cambios...
+        </div>
+
+        <div class="hist-empty" *ngIf="!cargandoDetalle && !loteSeleccionado">
+          Seleccioná una ejecución a la izquierda para inspeccionar el detalle.
+        </div>
+
+        <div class="hist-empty" *ngIf="!cargandoDetalle && loteSeleccionado && detallesFiltrados.length === 0">
+          No hay registros de detalle que coincidan con el filtro seleccionado.
+        </div>
+
+        <div class="hist-detail-table-wrap" *ngIf="!cargandoDetalle && detallesFiltrados.length > 0">
+          <table class="hist-detail-table">
+            <thead>
+              <tr>
+                <th>Estado</th>
+                <th>Comprobante</th>
+                <th>ID Reg.</th>
+                <th>Fecha</th>
+                <th>Paciente</th>
+                <th>Campo</th>
+                <th>Valor Previo</th>
+                <th>Valor Nuevo</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let d of detallesFiltrados" [class.row-blocked]="d.estado === 'BLOQUEADA_NC_ND'">
+                <td>
+                  <span class="estado-badge" [class.badge-blocked]="d.estado === 'BLOQUEADA_NC_ND'" [class.badge-ok]="d.estado !== 'BLOQUEADA_NC_ND'">
+                    {{ etiquetaEstadoDetalle(d.estado) }}
+                  </span>
+                </td>
+                <td class="mono-cell">{{ d.comprobante || '-' }}</td>
+                <td class="mono-cell">{{ d.idregistro ?? '-' }}</td>
+                <td>{{ d.fechaPrestacion ? (d.fechaPrestacion | date:'dd/MM/yyyy') : '-' }}</td>
+                <td class="paciente-cell" [title]="d.paciente || ''">{{ d.paciente || '-' }}</td>
+                <td><span class="campo-tag">{{ d.tipoModificacion }}</span></td>
+                <td class="valor-previo">{{ d.valorPrevio || '—' }}</td>
+                <td class="valor-nuevo">{{ d.valorNuevo || '—' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <div class="hist-modal-footer">
+      <button type="button" class="btn-hist-cerrar" (click)="onCerrar()">Cerrar</button>
+    </div>
+  </div>
+</div>

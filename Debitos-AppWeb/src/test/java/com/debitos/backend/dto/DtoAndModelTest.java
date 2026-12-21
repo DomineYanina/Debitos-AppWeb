@@ -225,7 +225,6 @@ class DtoAndModelTest {
         nd.setUsuario("auditor2");
         nd.setCodigo("420101");
         nd.setCargadocompletamente(true);
-        nd.setCargarcompletamente(true);
 
         assertEquals(2, nd.getId());
         assertNotNull(nd.getCabecera());
@@ -240,7 +239,6 @@ class DtoAndModelTest {
         assertEquals("auditor2", nd.getUsuario());
         assertEquals("420101", nd.getCodigo());
         assertTrue(nd.getCargadocompletamente());
-        assertTrue(nd.getCargarcompletamente());
     }
 
     @Test

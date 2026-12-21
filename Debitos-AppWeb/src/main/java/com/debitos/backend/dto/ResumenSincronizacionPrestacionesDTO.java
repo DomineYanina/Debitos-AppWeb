@@ -11,6 +11,12 @@ public class ResumenSincronizacionPrestacionesDTO {
     private int vinculadasCabecera;
     private int huerfanasSinCabecera;
     private int huerfanasPreviasReconciliadas;
+    private int importadasRevinculadas;
+    private int manualesCoincidentesDetectadas;
+    private int prestacionesActualizadas;
+    private int camposActualizados;
+    private int prestacionesBloqueadasNcNd;
+    private Long idModificacion;
     private long duracionMs;
     private String fechaHora;
 
@@ -87,6 +93,54 @@ public class ResumenSincronizacionPrestacionesDTO {
 
     public void setHuerfanasPreviasReconciliadas(int huerfanasPreviasReconciliadas) {
         this.huerfanasPreviasReconciliadas = huerfanasPreviasReconciliadas;
+    }
+
+    public int getImportadasRevinculadas() {
+        return importadasRevinculadas;
+    }
+
+    public void setImportadasRevinculadas(int importadasRevinculadas) {
+        this.importadasRevinculadas = importadasRevinculadas;
+    }
+
+    public int getManualesCoincidentesDetectadas() {
+        return manualesCoincidentesDetectadas;
+    }
+
+    public void setManualesCoincidentesDetectadas(int manualesCoincidentesDetectadas) {
+        this.manualesCoincidentesDetectadas = manualesCoincidentesDetectadas;
+    }
+
+    public int getPrestacionesActualizadas() {
+        return prestacionesActualizadas;
+    }
+
+    public void setPrestacionesActualizadas(int prestacionesActualizadas) {
+        this.prestacionesActualizadas = prestacionesActualizadas;
+    }
+
+    public int getCamposActualizados() {
+        return camposActualizados;
+    }
+
+    public void setCamposActualizados(int camposActualizados) {
+        this.camposActualizados = camposActualizados;
+    }
+
+    public int getPrestacionesBloqueadasNcNd() {
+        return prestacionesBloqueadasNcNd;
+    }
+
+    public void setPrestacionesBloqueadasNcNd(int prestacionesBloqueadasNcNd) {
+        this.prestacionesBloqueadasNcNd = prestacionesBloqueadasNcNd;
+    }
+
+    public Long getIdModificacion() {
+        return idModificacion;
+    }
+
+    public void setIdModificacion(Long idModificacion) {
+        this.idModificacion = idModificacion;
     }
 
     public long getDuracionMs() {

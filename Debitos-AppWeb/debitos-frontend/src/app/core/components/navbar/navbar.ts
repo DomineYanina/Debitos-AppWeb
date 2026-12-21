@@ -1,13 +1,14 @@
-import { Component, inject, OnInit, OnDestroy, HostListener, ElementRef, ChangeDetectorRef } from '@angular/core';
+import { Component, inject, Injector, OnInit, OnDestroy, HostListener, ElementRef, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterModule, NavigationEnd } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { Subscription } from 'rxjs';
+import { Subscription, firstValueFrom } from 'rxjs';
 import { AuthService } from '../../services/auth';
 import { NotificacionService } from '../../services/notificacion.service';
 import { Notificacion } from '../../models/notificacion.model';
 import { TourService } from '../../services/tour.service';
 import { ThemeService } from '../../services/theme.service';
+import { MotivosService } from '../../services/motivos.service';
 
 @Component({
   selector: 'app-navbar',
@@ -21,6 +22,8 @@ export class NavbarComponent implements OnInit, OnDestroy {
   public notificacionService = inject(NotificacionService);
   public themeService = inject(ThemeService);
   private tourService = inject(TourService);
+  private motivosService = inject(MotivosService);
+  private injector = inject(Injector);
   private router = inject(Router);
   private elementRef = inject(ElementRef);
   private cdr = inject(ChangeDetectorRef);
@@ -36,6 +39,7 @@ export class NavbarComponent implements OnInit, OnDestroy {
 
   notificacionesAbiertas: boolean = false;
   menuUsuarioAbierto: boolean = false;
+  exportandoCodigos: boolean = false;
 
   private subs: Subscription = new Subscription();
 
@@ -113,7 +117,7 @@ export class NavbarComponent implements OnInit, OnDestroy {
           error: (err) => console.warn('Error al cargar roles dinámicos:', err)
         });
       }
-      if (this.esAdminReal || this.rolActual === 'ADMIN' || this.rolActual === 'OPERADOR_CONTADURIA') {
+      if (this.esAdminReal || this.rolActual === 'ADMIN' || this.rolActual === 'OPERADOR_CONTADURIA' || this.rolActual === 'OPERADOR') {
         this.notificacionService.cargarNotificaciones();
       }
     } else {
@@ -219,6 +223,53 @@ export class NavbarComponent implements OnInit, OnDestroy {
     }
   }
 
+  async exportarCodigosMotivos(): Promise<void> {
+    if (this.exportandoCodigos) return;
+    this.exportandoCodigos = true;
+    this.cdr.markForCheck();
+    try {
+      const cat = await firstValueFrom(this.motivosService.obtenerCatalogo());
+      const { ExcelExportService } = await import('../../services/excel-export');
+      const excelExportService = this.injector.get(ExcelExportService);
+      await excelExportService.exportarTablaCodigosMotivos(cat.debito, cat.refactura);
+    } catch (e) {
+      console.error('Error al exportar tabla de códigos de motivos:', e);
+    } finally {
+      this.exportandoCodigos = false;
+      this.cdr.markForCheck();
+    }
+  }
+
+  esNotificacionEspecial(notif: Notificacion): boolean {
+    const tipo = notif?.tipoNotificacion || notif?.evento || '';
+    return [
+      'DOC_NO_ENCONTRADO',
+      'SOLICITUD_ANULACION_DOCUMENTO',
+      'SOLICITUD_REVERSION_ANULACION',
+      'SOLICITUD_REVERSION_APROBADA',
+      'SOLICITUD_REVERSION_RECHAZADA',
+      'SOLICITUD_ANULACION_RECHAZADA'
+    ].includes(tipo);
+  }
+
+  obtenerEtiquetaBadge(notif: Notificacion): string {
+    const tipo = notif?.tipoNotificacion || notif?.evento || '';
+    if (tipo === 'SOLICITUD_ANULACION_DOCUMENTO') return 'ANULACIÓN';
+    if (tipo === 'SOLICITUD_REVERSION_ANULACION') return 'REVERSIÓN';
+    if (tipo === 'SOLICITUD_REVERSION_APROBADA') return 'APROBADA';
+    if (tipo === 'SOLICITUD_REVERSION_RECHAZADA' || tipo === 'SOLICITUD_ANULACION_RECHAZADA') return 'RECHAZADA';
+    if (tipo === 'DOC_NO_ENCONTRADO') return 'AUSENTE';
+    return notif?.tipoDoc || 'DOC';
+  }
+
+  obtenerTextoAccionNotificacion(notif: Notificacion): string {
+    const tipo = notif?.tipoNotificacion || notif?.evento || '';
+    if (tipo === 'SOLICITUD_ANULACION_DOCUMENTO') return 'Gestionar Anulación ➔';
+    if (tipo === 'SOLICITUD_REVERSION_ANULACION') return 'Evaluar Reversión ➔';
+    if (tipo === 'DOC_NO_ENCONTRADO') return 'Ver Reporte ➔';
+    return 'Ver en Auditoría ➔';
+  }
+
   abrirComprobante(notif: Notificacion): void {
     this.notificacionesAbiertas = false;
     if (notif.tipoNotificacion === 'SOLICITUD_ANULACION_DOCUMENTO') {
@@ -231,6 +282,33 @@ export class NavbarComponent implements OnInit, OnDestroy {
           ptoVta: notif.puntoVenta ?? notif.ptoVta ?? 30,
           numero: notif.numero,
           abrirModal: 'true'
+        }
+      });
+    } else if (notif.tipoNotificacion === 'SOLICITUD_REVERSION_ANULACION') {
+      this.notificacionService.marcarComoLeida(notif.id);
+      this.router.navigate(['/gestion-contable'], {
+        queryParams: {
+          subSolapa: 'anuladas',
+          tipo: notif.tipoDoc || 'FC',
+          letra: notif.letra || notif.letraDoc || 'A',
+          ptoVta: notif.puntoVenta ?? notif.ptoVta ?? 30,
+          numero: notif.numero,
+          abrirModalDetalle: 'true'
+        }
+      });
+    } else if (
+      (notif.tipoNotificacion === 'SOLICITUD_REVERSION_APROBADA' ||
+        notif.tipoNotificacion === 'SOLICITUD_REVERSION_RECHAZADA' ||
+        notif.tipoNotificacion === 'SOLICITUD_ANULACION_RECHAZADA') &&
+      !this.router.url.startsWith('/auditoria')
+    ) {
+      this.notificacionService.marcarComoLeida(notif.id);
+      this.router.navigate(['/auditoria'], {
+        queryParams: {
+          tipo: notif.tipoDoc || 'FC',
+          letra: notif.letra || notif.letraDoc || 'A',
+          puntoVenta: notif.puntoVenta ?? notif.ptoVta ?? '',
+          numero: notif.numero || ''
         }
       });
     } else {

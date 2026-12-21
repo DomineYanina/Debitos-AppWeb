@@ -21,6 +21,17 @@ CREATE MATERIALIZED VIEW mv_ids_anulados AS
 WITH
 
 -- ─────────────────────────────────────────────────────────────────────────────
+-- 0. IDs explícitamente desanulados (reversión confirmada en Gestión Contable)
+--    Prevalecen sobre comprobantes_anulados y sobre detección automática de pares.
+-- ─────────────────────────────────────────────────────────────────────────────
+docs_desanulados AS (
+    SELECT DISTINCT id_cabecera AS id
+    FROM facturas_anuladas_manual
+    WHERE anulada = FALSE
+      AND id_cabecera IS NOT NULL
+),
+
+-- ─────────────────────────────────────────────────────────────────────────────
 -- 1. IDs formalmente registrados como anulados en comprobantes_anulados
 --    y en facturas_anuladas_manual (Gestión Contable)
 -- ─────────────────────────────────────────────────────────────────────────────
@@ -35,9 +46,7 @@ docs_anulados AS (
         WHERE anulada = TRUE
     )
     EXCEPT
-    SELECT DISTINCT id_cabecera AS id
-    FROM facturas_anuladas_manual
-    WHERE anulada = FALSE
+    SELECT id FROM docs_desanulados
 ),
 
 -- ─────────────────────────────────────────────────────────────────────────────
@@ -211,6 +220,8 @@ pares_directo AS (
       AND  ABS(c_nc.fecha - c_fac.fecha) <= 15
       AND  c_fac.fecha >= DATE '2024-01-01'
       AND  c_nc.fecha  >= DATE '2024-01-01'
+      AND  c_fac.id NOT IN (SELECT id FROM docs_desanulados)
+      AND  c_nc.id  NOT IN (SELECT id FROM docs_desanulados)
 ),
 pares_grupo_a_id AS (
     SELECT c_fac.id AS id_fac, c_nc.id AS id_nc
@@ -227,6 +238,8 @@ pares_grupo_a_id AS (
       AND  ABS(c_nc.fecha - c_fac.fecha) <= 15
       AND  c_fac.fecha >= DATE '2024-01-01'
       AND  c_nc.fecha  >= DATE '2024-01-01'
+      AND  c_fac.id NOT IN (SELECT id FROM docs_desanulados)
+      AND  c_nc.id  NOT IN (SELECT id FROM docs_desanulados)
 ),
 pares_grupo_a_grupo AS (
     SELECT c_fac.id AS id_fac, c_nc.id AS id_nc
@@ -246,6 +259,8 @@ pares_grupo_a_grupo AS (
       AND  ABS(c_nc.fecha - c_fac.fecha) <= 15
       AND  c_fac.fecha >= DATE '2024-01-01'
       AND  c_nc.fecha  >= DATE '2024-01-01'
+      AND  c_fac.id NOT IN (SELECT id FROM docs_desanulados)
+      AND  c_nc.id  NOT IN (SELECT id FROM docs_desanulados)
 )
 
 -- ─────────────────────────────────────────────────────────────────────────────

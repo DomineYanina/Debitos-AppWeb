@@ -3108,6 +3108,17 @@ describe('DirectorioDashboardComponent', () => {
       expect(component.columnaOrdenPrestaciones).toBe('');
       expect(component.pasoOrdenPrestaciones).toBe(0);
     });
+
+    it('esAdmin y modal de alta de nuevo motivo en Tablero deberían habilitarse solo para ADMIN', () => {
+      vi.spyOn(component.authService, 'isAdmin').mockReturnValue(false);
+      component.abrirModalNuevoMotivo();
+      expect(component.mostrarModalNuevoMotivo).toBe(false);
+
+      vi.spyOn(component.authService, 'isAdmin').mockReturnValue(true);
+      component.abrirModalNuevoMotivo();
+      expect(component.mostrarModalNuevoMotivo).toBe(true);
+      expect(component.codigoPreviewNuevoMotivo).toBe('1.18');
+    });
   });
 });
 

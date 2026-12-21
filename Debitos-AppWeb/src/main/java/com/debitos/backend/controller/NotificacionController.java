@@ -4,6 +4,7 @@ import com.debitos.backend.dto.NotificacionDTO;
 import com.debitos.backend.service.NotificacionService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
@@ -131,5 +132,53 @@ public class NotificacionController {
 
         notificacionService.rechazarSolicitudAnulacion(idNotificacion, tipoDoc, letraDoc, ptovta, numero, motivoRechazo, usuario);
         return ResponseEntity.ok(Map.of("mensaje", "Solicitud de anulación rechazada con éxito"));
+    }
+
+    @PostMapping("/solicitar-reversion-anulacion")
+    @PreAuthorize("hasAnyRole('OPERADOR', 'ADMIN')")
+    public ResponseEntity<Map<String, String>> solicitarReversionAnulacion(
+            @RequestBody Map<String, Object> body,
+            Authentication authentication) {
+        String usuario = resolverUsuario((String) body.get("usuario"), authentication);
+        String tipoDoc = (String) body.getOrDefault("tipoDoc", "FC");
+        String letraDoc = (String) body.getOrDefault("letraDoc", "A");
+        Integer ptovta = body.get("puntoVenta") != null ? Integer.parseInt(body.get("puntoVenta").toString()) : 0;
+        Integer numero = body.get("numero") != null ? Integer.parseInt(body.get("numero").toString()) : 0;
+        String motivo = body.get("motivo") != null ? body.get("motivo").toString() : "";
+
+        notificacionService.registrarSolicitudReversionAnulacion(usuario, tipoDoc, letraDoc, ptovta, numero, motivo);
+        return ResponseEntity.ok(Map.of("mensaje", "Solicitud de anulación errónea registrada y notificada con éxito"));
+    }
+
+    @PostMapping("/cancelar-solicitud-reversion")
+    @PreAuthorize("hasAnyRole('OPERADOR', 'ADMIN')")
+    public ResponseEntity<Map<String, String>> cancelarSolicitudReversion(
+            @RequestBody Map<String, Object> body,
+            Authentication authentication) {
+        String usuario = resolverUsuario((String) body.get("usuario"), authentication);
+        String tipoDoc = (String) body.getOrDefault("tipoDoc", "FC");
+        String letraDoc = (String) body.getOrDefault("letraDoc", "A");
+        Integer ptovta = body.get("puntoVenta") != null ? Integer.parseInt(body.get("puntoVenta").toString()) : 0;
+        Integer numero = body.get("numero") != null ? Integer.parseInt(body.get("numero").toString()) : 0;
+
+        notificacionService.cancelarSolicitudReversionAnulacion(tipoDoc, letraDoc, ptovta, numero, usuario);
+        return ResponseEntity.ok(Map.of("mensaje", "Solicitud de anulación errónea cancelada con éxito"));
+    }
+
+    @PostMapping("/rechazar-solicitud-reversion")
+    @PreAuthorize("hasAnyRole('ADMIN', 'OPERADOR_CONTADURIA')")
+    public ResponseEntity<Map<String, String>> rechazarSolicitudReversion(
+            @RequestBody Map<String, Object> body,
+            Authentication authentication) {
+        String usuario = resolverUsuario((String) body.get("usuario"), authentication);
+        Long idNotificacion = body.get("idNotificacion") != null ? Long.parseLong(body.get("idNotificacion").toString()) : null;
+        String tipoDoc = (String) body.getOrDefault("tipoDoc", "FC");
+        String letraDoc = (String) body.getOrDefault("letraDoc", "A");
+        Integer ptovta = body.get("puntoVenta") != null ? Integer.parseInt(body.get("puntoVenta").toString()) : 0;
+        Integer numero = body.get("numero") != null ? Integer.parseInt(body.get("numero").toString()) : 0;
+        String motivoRechazo = body.get("motivoRechazo") != null ? body.get("motivoRechazo").toString() : "";
+
+        notificacionService.rechazarSolicitudReversionAnulacion(idNotificacion, tipoDoc, letraDoc, ptovta, numero, motivoRechazo, usuario);
+        return ResponseEntity.ok(Map.of("mensaje", "Solicitud de anulación errónea rechazada con éxito"));
     }
 }

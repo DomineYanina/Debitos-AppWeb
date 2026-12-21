@@ -1334,7 +1334,59 @@ public class DirectorioService {
                                        NULLIF(TRIM(al.operador), ''),
                                        NULLIF(TRIM(al.operador_liquida), ''),
                                        'Sin operador asignado'
-                                   ) AS operador
+                                   ) AS operador,
+                                   nc.motivoderefactura,
+                                   nc.importederefactura,
+                                   nc.prestacionenglobante,
+                                   nc.usuario,
+                                   nc.comentarios,
+                                   nc.fecha_registro::date AS nc_fecha_registro,
+                                   c_nc.tipo AS nc_tipo,
+                                   c_nc.letra AS nc_letra,
+                                   c_nc.ptovta AS nc_ptovta,
+                                   c_nc.numero AS nc_numero,
+                                   c_nc.fecha AS nc_fecha,
+                                   c_nc.periodo AS nc_periodo,
+                                   c_nc.debe AS nc_debe,
+                                   c_nc.haber AS nc_haber,
+                                   c_nc.tiporegistro AS nc_tiporegistro,
+                                   c_nc.codigo_cobertura AS nc_codigo_cobertura,
+                                   c_nc.cobertura AS nc_cobertura,
+                                   al.nro_doc,
+                                   al.hc,
+                                   al.cantidad,
+                                   al.coseguro,
+                                   al.reintegro,
+                                   al.imp_no_cubierto,
+                                   COALESCE(c_fc.periodo, fc.periodo, DATE_TRUNC('month', al.fecha)::date) AS al_periodo,
+                                   al.especialista,
+                                   al.ayudantes,
+                                   al.anestesista,
+                                   al.gastos,
+                                   al.iva,
+                                   al.total,
+                                   al.total_neto,
+                                   al.nro_internacion,
+                                   al.fecha_ingreso,
+                                   al.fecha_egreso,
+                                   al.ope_recepcion,
+                                   al.vo,
+                                   al.especialidad,
+                                   al.serv_espe,
+                                   al.derivador,
+                                   al.grupo,
+                                   al.centrocosto,
+                                   al.tipo_internacion,
+                                   al.prog_urg,
+                                   al.operador_liquida,
+                                   COALESCE(c_fc.tipo, fc.tipo) AS fc_tipo,
+                                   COALESCE(c_fc.letra, fc.letra) AS fc_letra,
+                                   COALESCE(c_fc.ptovta, fc.ptovta) AS fc_ptovta,
+                                   COALESCE(c_fc.numero, fc.numero) AS fc_numero,
+                                   COALESCE(c_fc.fecha, fc.fecha) AS fc_fecha,
+                                   COALESCE((SELECT fpc.periodo_corregido FROM facturas_periodos_corregidos fpc WHERE fpc.id_cabecera = c_fc.id), c_fc.periodo, fc.periodo) AS fc_periodo,
+                                   c_fc.debe AS fc_debe,
+                                   c_fc.haber AS fc_haber
                         """;
 
         StringBuilder fromWhereSql = new StringBuilder(
@@ -1470,16 +1522,77 @@ public class DirectorioService {
                 LocalDate fechaDoc = convertirALocalDate(r[13]);
                 String motivoDebito = r[14] != null ? r[14].toString() : "";
                 String comentariosDebito = r[15] != null ? r[15].toString() : "";
-                BigDecimal importeDebitado = r[16] != null
-                        ? new BigDecimal(r[16].toString()).setScale(2, RoundingMode.HALF_UP)
-                        : BigDecimal.ZERO;
+                BigDecimal importeDebitado = toBigDecimal(r[16]);
+                if (importeDebitado == null) {
+                    importeDebitado = BigDecimal.ZERO;
+                }
                 Boolean debitoAceptado = Boolean.TRUE.equals(r[17]);
                 String operador = r.length > 18 && r[18] != null ? r[18].toString() : "Sin operador asignado";
 
-                lista.add(new DirectorioPrestacionDetalleDTO(
+                DirectorioPrestacionDetalleDTO dto = new DirectorioPrestacionDetalleDTO(
                         id, paciente, carnet, plan, efector, medico, fechaPrestacion, codigo, descripcion,
                         tipoDocumento, letraDoc, ptovtaDoc, numeroDoc, fechaDoc, motivoDebito, comentariosDebito,
-                        importeDebitado, debitoAceptado, operador));
+                        importeDebitado, debitoAceptado, operador);
+
+                if (r.length > 19) {
+                    dto.setMotivoRefactura(toStr(r[19]));
+                    dto.setImporteRefactura(toBigDecimal(r[20]));
+                    dto.setPrestacionEnglobante(toStr(r[21]));
+                    dto.setUsuarioAuditor(toStr(r[22]));
+                    dto.setComentariosRefactura(toStr(r[23]));
+                    dto.setFechaRegistroDebito(convertirALocalDate(r[24]));
+
+                    dto.setNcTipo(toStr(r[25]));
+                    dto.setNcLetra(toStr(r[26]));
+                    dto.setNcPtovta(toInteger(r[27]));
+                    dto.setNcNumero(toInteger(r[28]));
+                    dto.setNcFechaEmision(convertirALocalDate(r[29]));
+                    dto.setNcPeriodo(convertirALocalDate(r[30]));
+                    dto.setNcDebe(toBigDecimal(r[31]));
+                    dto.setNcHaber(toBigDecimal(r[32]));
+                    dto.setNcTipoRegistro(toStr(r[33]));
+                    dto.setNcCodigoCobertura(toStr(r[34]));
+                    dto.setNcCobertura(toStr(r[35]));
+
+                    dto.setNroDoc(toLong(r[36]));
+                    dto.setHc(toStr(r[37]));
+                    dto.setCantidad(toDouble(r[38]));
+                    dto.setCoseguro(toBigDecimal(r[39]));
+                    dto.setReintegro(toBigDecimal(r[40]));
+                    dto.setImpNoCubierto(toBigDecimal(r[41]));
+                    dto.setPeriodoPrestacion(convertirALocalDate(r[42]));
+                    dto.setEspecialista(toBigDecimal(r[43]));
+                    dto.setAyudantes(toBigDecimal(r[44]));
+                    dto.setAnestesista(toBigDecimal(r[45]));
+                    dto.setGastos(toBigDecimal(r[46]));
+                    dto.setIva(toBigDecimal(r[47]));
+                    dto.setTotal(toBigDecimal(r[48]));
+                    dto.setTotalNeto(toBigDecimal(r[49]));
+                    dto.setNroInternacion(toLong(r[50]));
+                    dto.setFechaIngreso(convertirALocalDate(r[51]));
+                    dto.setFechaEgreso(convertirALocalDate(r[52]));
+                    dto.setOpeRecepcion(toStr(r[53]));
+                    dto.setVo(toStr(r[54]));
+                    dto.setEspecialidad(toStr(r[55]));
+                    dto.setServEspe(toStr(r[56]));
+                    dto.setDerivador(toStr(r[57]));
+                    dto.setGrupo(toStr(r[58]));
+                    dto.setCentrocosto(toStr(r[59]));
+                    dto.setTipoInternacion(toStr(r[60]));
+                    dto.setProgUrg(toStr(r[61]));
+                    dto.setOperadorLiquida(toStr(r[62]));
+
+                    dto.setFacturaTipo(toStr(r[63]));
+                    dto.setFacturaLetra(toStr(r[64]));
+                    dto.setFacturaPtovta(toInteger(r[65]));
+                    dto.setFacturaNumero(toInteger(r[66]));
+                    dto.setFacturaFechaEmision(convertirALocalDate(r[67]));
+                    dto.setFacturaPeriodo(convertirALocalDate(r[68]));
+                    dto.setFacturaDebe(toBigDecimal(r[69]));
+                    dto.setFacturaHaber(toBigDecimal(r[70]));
+                }
+
+                lista.add(dto);
             }
         }
 
@@ -1603,6 +1716,14 @@ public class DirectorioService {
             return null;
         if (obj instanceof LocalDate ld)
             return ld;
+        if (obj instanceof java.time.LocalDateTime ldt)
+            return ldt.toLocalDate();
+        if (obj instanceof java.time.OffsetDateTime odt)
+            return odt.toLocalDate();
+        if (obj instanceof java.time.ZonedDateTime zdt)
+            return zdt.toLocalDate();
+        if (obj instanceof java.time.Instant inst)
+            return inst.atZone(java.time.ZoneId.systemDefault()).toLocalDate();
         if (obj instanceof java.sql.Date sqld)
             return sqld.toLocalDate();
         if (obj instanceof java.sql.Timestamp ts)
@@ -1610,10 +1731,67 @@ public class DirectorioService {
         if (obj instanceof java.util.Date d)
             return d.toInstant().atZone(java.time.ZoneId.systemDefault()).toLocalDate();
         try {
-            return LocalDate.parse(obj.toString());
+            String str = obj.toString().trim();
+            if (str.contains("T")) {
+                str = str.split("T")[0];
+            } else if (str.contains(" ")) {
+                str = str.split(" ")[0];
+            }
+            if (str.length() >= 10 && str.charAt(4) == '-' && str.charAt(7) == '-') {
+                return LocalDate.parse(str.substring(0, 10));
+            }
+            if (str.length() >= 10 && str.charAt(2) == '/' && str.charAt(5) == '/') {
+                return LocalDate.parse(str.substring(0, 10), java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+            }
+            return LocalDate.parse(str);
         } catch (Exception e) {
             return null;
         }
+    }
+
+    private BigDecimal toBigDecimal(Object obj) {
+        if (obj == null) return null;
+        if (obj instanceof BigDecimal bd) return bd.setScale(2, RoundingMode.HALF_UP);
+        if (obj instanceof Number n) return BigDecimal.valueOf(n.doubleValue()).setScale(2, RoundingMode.HALF_UP);
+        try {
+            return new BigDecimal(obj.toString().trim()).setScale(2, RoundingMode.HALF_UP);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private Integer toInteger(Object obj) {
+        if (obj == null) return null;
+        if (obj instanceof Number n) return n.intValue();
+        try {
+            return Integer.parseInt(obj.toString().trim());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private Long toLong(Object obj) {
+        if (obj == null) return null;
+        if (obj instanceof Number n) return n.longValue();
+        try {
+            return Long.parseLong(obj.toString().trim());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private Double toDouble(Object obj) {
+        if (obj == null) return null;
+        if (obj instanceof Number n) return n.doubleValue();
+        try {
+            return Double.parseDouble(obj.toString().trim());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private String toStr(Object obj) {
+        return obj != null ? obj.toString().trim() : "";
     }
 
     // -------------------------------------------------------------------------

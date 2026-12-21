@@ -251,6 +251,44 @@ class GestionContableControllerTest {
     }
 
     @Test
+    @DisplayName("GET /api/contable/periodos/cambios debe retornar cambios agrupados de facturas con filtros")
+    void testListarCambiosPeriodoFacturas() throws Exception {
+        com.debitos.backend.dto.contable.FacturaCambiosPeriodoDTO dto = new com.debitos.backend.dto.contable.FacturaCambiosPeriodoDTO();
+        dto.setIdCabecera(100L);
+        dto.setTipo("FAC");
+        dto.setLetra("A");
+        dto.setPtovta(30);
+        dto.setNumero(4433);
+        dto.setComprobante("FAC A0030-00004433");
+        dto.setUltimoOrigen("SINCRONIZACION");
+        dto.setTotalCambios(2);
+
+        Page<com.debitos.backend.dto.contable.FacturaCambiosPeriodoDTO> page =
+                new PageImpl<>(List.of(dto), PageRequest.of(0, 20), 1);
+
+        when(gestionContableService.listarCambiosPeriodoFacturas(
+                "SINCRONIZACION", "FAC", "4433", 0, 20, "fechaCambio", "desc"))
+                .thenReturn(page);
+
+        mockMvc.perform(get("/api/contable/periodos/cambios")
+                .param("origen", "SINCRONIZACION")
+                .param("tipo", "FAC")
+                .param("filtro", "4433")
+                .param("page", "0")
+                .param("size", "20")
+                .param("sortBy", "fechaCambio")
+                .param("sortDir", "desc")
+                .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].idCabecera").value(100))
+                .andExpect(jsonPath("$.content[0].ultimoOrigen").value("SINCRONIZACION"))
+                .andExpect(jsonPath("$.content[0].totalCambios").value(2));
+
+        verify(gestionContableService).listarCambiosPeriodoFacturas(
+                "SINCRONIZACION", "FAC", "4433", 0, 20, "fechaCambio", "desc");
+    }
+
+    @Test
     @DisplayName("GET /api/contable/facturas-anuladas/candidatos-anulador debe retornar candidatos del mismo grupo")
     void testListarCandidatosAnulador() throws Exception {
         FacturaAnuladaDTO cand = new FacturaAnuladaDTO();

@@ -20,6 +20,13 @@ public interface AmbLiquidadoRepository extends JpaRepository<AmbLiquidado, Inte
     @Query(value = "SELECT * FROM amb_liquidado WHERE idcabecera = :idCabecera", nativeQuery = true)
     List<AmbLiquidado> findByCabecera_Id(@Param("idCabecera") Long idCabecera);
 
+    @Query(value = "SELECT CASE WHEN EXISTS (SELECT 1 FROM amb_liquidado WHERE idcabecera = :idCabecera) THEN true ELSE false END", nativeQuery = true)
+    boolean existsByCabeceraId(@Param("idCabecera") Long idCabecera);
+
+    @Query("SELECT a FROM AmbLiquidado a WHERE a.cabecera.id = :idCabecera "
+            + "AND EXISTS (SELECT 1 FROM AmbLiquidadoManual m WHERE m.idAmbLiquidado = a.id)")
+    List<AmbLiquidado> findManualesByCabeceraId(@Param("idCabecera") Long idCabecera);
+
     @Query(value = "SELECT * FROM amb_liquidado WHERE idcabecera IN (:idsCabecera)", nativeQuery = true)
     List<AmbLiquidado> findByCabecera_IdIn(@Param("idsCabecera") java.util.Collection<Long> idsCabecera);
 
@@ -39,32 +46,68 @@ public interface AmbLiquidadoRepository extends JpaRepository<AmbLiquidado, Inte
     List<com.debitos.backend.dto.PrestacionLigeraDTO> findPrestacionesLigerasPorCabeceraIds(@Param("idsCabecera") java.util.Collection<Long> idsCabecera);
 
     @Query(value = """
-        SELECT al.id AS id, al.carnet AS carnet, c.codigo_cobertura AS cobertura, al.paciente AS paciente, 
-               al.plan AS plan, al.efector AS efector, al.medico AS medico, al.fecha AS fecha, al.codigo AS codigo, 
-               al.descripcion AS descripcion, al.modulo AS modulo, al.grupomodulo AS grupomodulo, al.cantidad AS cantidad, 
-               al.total_neto AS "totalNeto", al.coseguro AS coseguro, al.total AS total, 
+        WITH target_fc AS (
+            SELECT id
+            FROM cabecera
+            WHERE UPPER(TRIM(tipo)) IN :tipos
+              AND UPPER(TRIM(letra)) = UPPER(TRIM(:letra))
+              AND ptovta = :ptovta
+              AND numero = :numero
+        ),
+        nc_extra AS (
+            SELECT nc.id
+            FROM notadecredito nc
+            INNER JOIN target_fc tf ON nc.idcabecera_factura_destino = tf.id
+            WHERE nc.id_notadedebito IS NULL
+            UNION
+            SELECT nc.id
+            FROM target_fc tf
+            INNER JOIN cabecera c_nc ON c_nc.asociado = tf.id
+            INNER JOIN notadecredito nc ON nc.idcabecera = c_nc.id
+            WHERE nc.id_notadedebito IS NULL
+        )
+        SELECT al.id AS id, al.carnet AS carnet, c.codigo_cobertura AS cobertura, al.paciente AS paciente,
+               al.plan AS plan, al.efector AS efector, al.medico AS medico, al.fecha AS fecha, al.codigo AS codigo,
+               al.descripcion AS descripcion, al.modulo AS modulo, al.grupomodulo AS grupomodulo, al.cantidad AS cantidad,
+               al.total_neto AS "totalNeto", al.coseguro AS coseguro, al.total AS total,
                CASE WHEN nc.debitoaceptado = true THEN 'SI' WHEN nc.debitoaceptado = false THEN 'NO' ELSE NULL END AS "debitoAceptado",
-               nc.motivodedebito AS "motivoDebito", nc.diasfacturados AS "diasFacturados", 
+               nc.motivodedebito AS "motivoDebito", nc.diasfacturados AS "diasFacturados",
                nc.importedebitado AS "importeDebitado", nc.comentarios_debito AS "comentariosDebito",
                nc.prestacionenglobante AS "prestacionEnglobante",
-               nc.motivoderefactura AS "motivoRefactura", nc.importederefactura AS "importeRefactura", 
-               NULL AS "comentarioPrevio", nc.comentarios AS comentarios,
+               nc.motivoderefactura AS "motivoRefactura", nc.importederefactura AS "importeRefactura",
+               CAST(NULL AS VARCHAR) AS "comentarioPrevio", nc.comentarios AS comentarios,
                CAST(NULL AS INTEGER) AS "idNotaDeDebito",
                c_nc.numero AS "ncNumero", c_nc.tipo AS "ncTipo", c_nc.letra AS "ncLetra", c_nc.ptovta AS "ncPtoVenta", c_nc.fecha AS "ncFecha",
                c.tipo AS "facturaOrigenTipo", c.letra AS "facturaOrigenLetra", c.ptovta AS "facturaOrigenPtovta", c.numero AS "facturaOrigenNumero",
                CASE WHEN alm.id_amb_liquidado IS NOT NULL THEN true ELSE false END AS "esManual"
-        FROM amb_liquidado al
-        INNER JOIN cabecera c ON al.idcabecera = c.id
+        FROM target_fc tf
+        INNER JOIN cabecera c ON c.id = tf.id
+        INNER JOIN amb_liquidado al ON al.idcabecera = c.id
         LEFT JOIN notadecredito nc ON al.id = nc.id_prestacion AND nc.id_notadedebito IS NULL
         LEFT JOIN cabecera c_nc ON nc.idcabecera = c_nc.id
-        LEFT JOIN cabecera c_dest ON nc.idcabecera_factura_destino = c_dest.id
-        LEFT JOIN cabecera c_nc_asoc ON c_nc.asociado = c_nc_asoc.id
         LEFT JOIN amb_liquidado_manual alm ON al.id = alm.id_amb_liquidado
-        WHERE (
-            (c.tipo IN :tipos AND UPPER(c.letra) = UPPER(:letra) AND c.ptovta = :ptovta AND c.numero = :numero)
-            OR (c_dest.tipo IN :tipos AND UPPER(c_dest.letra) = UPPER(:letra) AND c_dest.ptovta = :ptovta AND c_dest.numero = :numero)
-            OR (c_nc_asoc.tipo IN :tipos AND UPPER(c_nc_asoc.letra) = UPPER(:letra) AND c_nc_asoc.ptovta = :ptovta AND c_nc_asoc.numero = :numero)
-        )
+        UNION ALL
+        SELECT al.id AS id, al.carnet AS carnet, c.codigo_cobertura AS cobertura, al.paciente AS paciente,
+               al.plan AS plan, al.efector AS efector, al.medico AS medico, al.fecha AS fecha, al.codigo AS codigo,
+               al.descripcion AS descripcion, al.modulo AS modulo, al.grupomodulo AS grupomodulo, al.cantidad AS cantidad,
+               al.total_neto AS "totalNeto", al.coseguro AS coseguro, al.total AS total,
+               CASE WHEN nc.debitoaceptado = true THEN 'SI' WHEN nc.debitoaceptado = false THEN 'NO' ELSE NULL END AS "debitoAceptado",
+               nc.motivodedebito AS "motivoDebito", nc.diasfacturados AS "diasFacturados",
+               nc.importedebitado AS "importeDebitado", nc.comentarios_debito AS "comentariosDebito",
+               nc.prestacionenglobante AS "prestacionEnglobante",
+               nc.motivoderefactura AS "motivoRefactura", nc.importederefactura AS "importeRefactura",
+               CAST(NULL AS VARCHAR) AS "comentarioPrevio", nc.comentarios AS comentarios,
+               CAST(NULL AS INTEGER) AS "idNotaDeDebito",
+               c_nc.numero AS "ncNumero", c_nc.tipo AS "ncTipo", c_nc.letra AS "ncLetra", c_nc.ptovta AS "ncPtoVenta", c_nc.fecha AS "ncFecha",
+               c.tipo AS "facturaOrigenTipo", c.letra AS "facturaOrigenLetra", c.ptovta AS "facturaOrigenPtovta", c.numero AS "facturaOrigenNumero",
+               CASE WHEN alm.id_amb_liquidado IS NOT NULL THEN true ELSE false END AS "esManual"
+        FROM nc_extra ne
+        INNER JOIN notadecredito nc ON nc.id = ne.id
+        INNER JOIN amb_liquidado al ON al.id = nc.id_prestacion
+        INNER JOIN cabecera c ON al.idcabecera = c.id
+        LEFT JOIN cabecera c_nc ON nc.idcabecera = c_nc.id
+        LEFT JOIN amb_liquidado_manual alm ON al.id = alm.id_amb_liquidado
+        WHERE NOT EXISTS (SELECT 1 FROM target_fc tf WHERE tf.id = al.idcabecera)
         """, nativeQuery = true)
     List<PrestacionAuditoriaDTO> findPrestacionesPorFactura(@Param("tipos") java.util.Collection<String> tipos, @Param("letra") String letra, @Param("ptovta") Integer ptovta, @Param("numero") Integer numero);
 
@@ -84,4 +127,46 @@ public interface AmbLiquidadoRepository extends JpaRepository<AmbLiquidado, Inte
         GROUP BY c.periodo
         """, nativeQuery = true)
     Object[] findTotalesFacturaMadre(@Param("letra") String letra, @Param("ptovta") Integer ptovta, @Param("numero") Integer numero);
+
+    @Query(value = """
+        SELECT a.id, a.idcabecera, c.tipo, c.letra, c.ptovta, c.numero, a.codigo, a.total, a.fecha, a.paciente
+        FROM amb_liquidado a
+        JOIN cabecera c ON a.idcabecera = c.id
+        WHERE c.codigo_cobertura = :codigoCobertura
+          AND (
+            (:carnetBase IS NOT NULL AND :carnetBase <> '' AND a.carnet LIKE CONCAT('%', :carnetBase, '%'))
+            OR (:pacienteNorm IS NOT NULL AND :pacienteNorm <> '' AND LOWER(REPLACE(REPLACE(REPLACE(a.paciente, ' ', ''), ',', ''), '.', '')) = LOWER(:pacienteNorm))
+            OR (
+              :token1 IS NOT NULL AND :token1 <> ''
+              AND :token2 IS NOT NULL AND :token2 <> ''
+              AND UPPER(a.paciente) LIKE CONCAT('%', UPPER(:token1), '%')
+              AND UPPER(a.paciente) LIKE CONCAT('%', UPPER(:token2), '%')
+            )
+          )
+          AND (CAST(:codigo AS VARCHAR) IS NULL OR a.codigo = :codigo OR a.total = :totalFacturado)
+          AND a.fecha = :fecha
+          AND (CAST(:idCabeceraExcluir AS BIGINT) IS NULL OR a.idcabecera != CAST(:idCabeceraExcluir AS BIGINT))
+        LIMIT 5
+        """, nativeQuery = true)
+    List<Object[]> buscarEnOtrasFacturas(@Param("codigoCobertura") String codigoCobertura,
+                                        @Param("carnetBase") String carnetBase, 
+                                        @Param("pacienteNorm") String pacienteNorm, 
+                                        @Param("token1") String token1,
+                                        @Param("token2") String token2,
+                                        @Param("codigo") String codigo,
+                                        @Param("totalFacturado") java.math.BigDecimal totalFacturado,
+                                        @Param("fecha") java.time.LocalDate fecha, 
+                                        @Param("idCabeceraExcluir") Long idCabeceraExcluir);
+
+    @Query(value = """
+        SELECT a.id, a.idcabecera, c.tipo, c.letra, c.ptovta, c.numero, a.codigo, a.total, a.fecha, a.paciente, a.carnet, a.total_neto
+        FROM amb_liquidado a
+        JOIN cabecera c ON a.idcabecera = c.id
+        WHERE c.codigo_cobertura = :codigoCobertura
+          AND a.fecha IN (:fechas)
+          AND (CAST(:idCabeceraExcluir AS BIGINT) IS NULL OR a.idcabecera <> CAST(:idCabeceraExcluir AS BIGINT))
+        """, nativeQuery = true)
+    List<Object[]> buscarCandidatasOtrasFacturasBatch(@Param("codigoCobertura") String codigoCobertura,
+                                                      @Param("fechas") java.util.Collection<java.time.LocalDate> fechas,
+                                                      @Param("idCabeceraExcluir") Long idCabeceraExcluir);
 }

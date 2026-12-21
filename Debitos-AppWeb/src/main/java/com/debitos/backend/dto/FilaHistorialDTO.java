@@ -56,6 +56,9 @@ public class FilaHistorialDTO {
     /** Indica si existe una solicitud de anulación activa/pendiente enviada para este comprobante. */
     private boolean solicitudAnulacionPendiente;
 
+    /** Indica si existe una solicitud de reversión de anulación ("Anulación errónea") pendiente para este comprobante. */
+    private boolean solicitudReversionPendiente;
+
     public FilaHistorialDTO() {}
 
     public FilaHistorialDTO(String tipoDocumento, String letra, Integer puntoVenta, Integer numero,
@@ -128,4 +131,7 @@ public class FilaHistorialDTO {
 
     public boolean isSolicitudAnulacionPendiente() { return solicitudAnulacionPendiente; }
     public void setSolicitudAnulacionPendiente(boolean solicitudAnulacionPendiente) { this.solicitudAnulacionPendiente = solicitudAnulacionPendiente; }
+
+    public boolean isSolicitudReversionPendiente() { return solicitudReversionPendiente; }
+    public void setSolicitudReversionPendiente(boolean solicitudReversionPendiente) { this.solicitudReversionPendiente = solicitudReversionPendiente; }
 }

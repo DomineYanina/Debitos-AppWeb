@@ -21,17 +21,23 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 public class GestionContableService {
@@ -41,6 +47,9 @@ public class GestionContableService {
     private static final DateTimeFormatter FORMATO_FECHA_ARG = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final Set<String> TIPOS_RECIBO_OP = Set.of("RC", "RCA", "RCB", "REC", "OP");
     public static final Set<Integer> PTO_VTA_PERMITIDOS = Set.of(30, 31, 32, 36, 53);
+    private static final String OP_PERIODO_CORRECCION = "PERIODO_CORRECCION";
+    private static final String OP_PERIODO_SINCRONIZACION = "PERIODO_SINCRONIZACION";
+    private static final Pattern PATRON_ID_REFERENCIA = Pattern.compile("\\(ID:\\s*(\\d+)\\)");
 
     private static final Map<String, List<String>> ORDEN_COBERTURAS = Map.of(
             "codigocobertura", List.of("codigoCobertura"),
@@ -117,12 +126,18 @@ public class GestionContableService {
 
     @Transactional
     public void registrarHistorial(String codigoTipoOp, String referencia, String valorAnterior, String valorNuevo, String usuario) {
+        registrarHistorial(codigoTipoOp, null, referencia, valorAnterior, valorNuevo, usuario);
+    }
+
+    @Transactional
+    public void registrarHistorial(String codigoTipoOp, Long idCabecera, String referencia, String valorAnterior, String valorNuevo, String usuario) {
         try {
             TipoOperacion tipoOp = tipoOperacionRepository.findByCodigo(codigoTipoOp)
                     .orElseGet(() -> tipoOperacionRepository.save(new TipoOperacion(codigoTipoOp, codigoTipoOp)));
 
             HistorialAjustesContabilidad entry = new HistorialAjustesContabilidad(
                     tipoOp,
+                    idCabecera,
                     referencia,
                     valorAnterior,
                     valorNuevo,
@@ -238,9 +253,15 @@ public class GestionContableService {
 
     @Transactional(readOnly = true)
     public FacturaPeriodoDTO buscarFacturaParaPeriodo(String tipo, String letra, Integer ptovta, Integer numero) {
+        if (tipo != null && !tipo.isBlank() && !Cabecera.esFacturaContable(tipo)) {
+            throw new IllegalArgumentException("Solo es posible modificar el período de comprobantes de tipo factura.");
+        }
         Cabecera cab = buscarCabeceraFactura(tipo, letra, ptovta, numero);
         if (cab == null) {
             return null;
+        }
+        if (!Cabecera.esFacturaContable(cab.getTipo())) {
+            throw new IllegalArgumentException("Solo es posible modificar el período de comprobantes de tipo factura.");
         }
 
         FacturaPeriodoDTO dto = new FacturaPeriodoDTO();
@@ -269,6 +290,9 @@ public class GestionContableService {
         }
         Cabecera cab = cabeceraRepository.findById(req.getIdCabecera())
                 .orElseThrow(() -> new IllegalArgumentException("No se encontró el comprobante con ID: " + req.getIdCabecera()));
+        if (!Cabecera.esFacturaContable(cab.getTipo())) {
+            throw new IllegalArgumentException("Solo es posible modificar el período de comprobantes de tipo factura.");
+        }
 
         LocalDate fechaCorregida = parsearFecha(req.getPeriodoCorregido());
         if (fechaCorregida == null) {
@@ -293,7 +317,7 @@ public class GestionContableService {
                 cab.getNumero() != null ? cab.getNumero() : 0,
                 cab.getId());
 
-        registrarHistorial("PERIODO_CORRECCION", refDoc, valorAnterior, fechaCorregida.toString(), usuario);
+        registrarHistorial(OP_PERIODO_CORRECCION, cab.getId(), refDoc, valorAnterior, fechaCorregida.toString(), usuario);
 
         FacturaPeriodoDTO dto = new FacturaPeriodoDTO();
         dto.setIdCabecera(cab.getId());
@@ -329,6 +353,223 @@ public class GestionContableService {
             dto.setImporte(resolverImporteDocumento(cab));
             return dto;
         });
+    }
+
+    @Transactional(readOnly = true)
+    public Page<FacturaCambiosPeriodoDTO> listarCambiosPeriodoFacturas(
+            String origen,
+            String tipo,
+            String filtro,
+            int page,
+            int size,
+            String sortBy,
+            String sortDir) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, size);
+        Pageable pageable = PageRequest.of(safePage, safeSize);
+
+        List<HistorialAjustesContabilidad> eventos = historialRepository.findByTipoOperacionCodigoInOrderByFechaHoraDesc(
+                List.of(OP_PERIODO_CORRECCION, OP_PERIODO_SINCRONIZACION)
+        );
+        if (eventos == null || eventos.isEmpty()) {
+            return new PageImpl<>(Collections.emptyList(), pageable, 0);
+        }
+
+        Set<Long> idsCabecera = new HashSet<>();
+        Map<Long, Long> idPorEvento = new HashMap<>(eventos.size());
+        for (HistorialAjustesContabilidad ev : eventos) {
+            Long idCab = ev.getIdCabecera() != null
+                    ? ev.getIdCabecera()
+                    : extraerIdCabeceraDeReferencia(ev.getReferencia());
+            if (idCab != null) {
+                idsCabecera.add(idCab);
+                if (ev.getId() != null) {
+                    idPorEvento.put(ev.getId(), idCab);
+                }
+            }
+        }
+        if (idsCabecera.isEmpty()) {
+            return new PageImpl<>(Collections.emptyList(), pageable, 0);
+        }
+
+        Map<Long, Cabecera> cabecerasMap = new HashMap<>();
+        cabeceraRepository.findAllById(idsCabecera).forEach(c -> {
+            if (c != null && c.getId() != null) {
+                cabecerasMap.put(c.getId(), c);
+            }
+        });
+
+        Map<Long, FacturaPeriodoCorregido> corregidosMap = new HashMap<>();
+        facturaPeriodoCorregidoRepository.findAllById(idsCabecera).forEach(f -> {
+            if (f != null && f.getIdCabecera() != null) {
+                corregidosMap.put(f.getIdCabecera(), f);
+            }
+        });
+
+        Map<Long, List<HistorialAjustesContabilidad>> eventosPorFactura = new LinkedHashMap<>();
+        for (HistorialAjustesContabilidad ev : eventos) {
+            Long idCab = (ev.getId() != null && idPorEvento.containsKey(ev.getId()))
+                    ? idPorEvento.get(ev.getId())
+                    : (ev.getIdCabecera() != null ? ev.getIdCabecera() : extraerIdCabeceraDeReferencia(ev.getReferencia()));
+            if (idCab == null) {
+                continue;
+            }
+            Cabecera cab = cabecerasMap.get(idCab);
+            if (cab == null || !Cabecera.esFacturaContable(cab.getTipo())) {
+                continue;
+            }
+            eventosPorFactura.computeIfAbsent(idCab, k -> new ArrayList<>()).add(ev);
+        }
+
+        Comparator<HistorialAjustesContabilidad> ordenEventosDesc = Comparator
+                .comparing(HistorialAjustesContabilidad::getFechaHora, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(HistorialAjustesContabilidad::getId, Comparator.nullsLast(Comparator.reverseOrder()));
+
+        String origenFiltro = (origen != null && !origen.isBlank() && !"TODOS".equalsIgnoreCase(origen.trim()))
+                ? origen.trim().toUpperCase()
+                : null;
+        String tipoFiltro = (tipo != null && !tipo.isBlank() && !"TODOS".equalsIgnoreCase(tipo.trim()))
+                ? tipo.trim().toUpperCase()
+                : null;
+        String textoFiltro = (filtro != null && !filtro.isBlank())
+                ? filtro.trim().toLowerCase()
+                : null;
+
+        List<FacturaCambiosPeriodoDTO> agrupados = new ArrayList<>();
+        for (Map.Entry<Long, List<HistorialAjustesContabilidad>> entry : eventosPorFactura.entrySet()) {
+            Long idCab = entry.getKey();
+            Cabecera cab = cabecerasMap.get(idCab);
+            List<HistorialAjustesContabilidad> evs = entry.getValue();
+            evs.sort(ordenEventosDesc);
+
+            List<DetalleCambioPeriodoDTO> detalles = new ArrayList<>(evs.size());
+            for (HistorialAjustesContabilidad ev : evs) {
+                String codOp = ev.getTipoOperacion() != null ? ev.getTipoOperacion().getCodigo() : "";
+                String origenCambio = OP_PERIODO_SINCRONIZACION.equalsIgnoreCase(codOp) ? "SINCRONIZACION" : "MANUAL";
+                detalles.add(new DetalleCambioPeriodoDTO(
+                        ev.getId(),
+                        origenCambio,
+                        parsearFechaFlexible(ev.getValorAnterior()),
+                        parsearFechaFlexible(ev.getValorNuevo()),
+                        ev.getFechaHora(),
+                        ev.getUsuario()
+                ));
+            }
+
+            DetalleCambioPeriodoDTO ultimo = detalles.get(0);
+            DetalleCambioPeriodoDTO primero = detalles.get(detalles.size() - 1);
+            FacturaPeriodoCorregido fpc = corregidosMap.get(idCab);
+
+            FacturaCambiosPeriodoDTO dto = new FacturaCambiosPeriodoDTO();
+            dto.setIdCabecera(cab.getId());
+            dto.setTipo(cab.getTipo());
+            dto.setLetra(cab.getLetra());
+            dto.setPtovta(cab.getPtovta());
+            dto.setNumero(cab.getNumero());
+            dto.setComprobante(formatearComprobanteCabecera(cab));
+            dto.setFechaEmision(cab.getFecha());
+            dto.setCodigoCobertura(cab.getCodigoCobertura());
+            dto.setCobertura(cab.getCobertura());
+            dto.setImporte(resolverImporteDocumento(cab));
+            dto.setPeriodoOriginal(fpc != null && fpc.getPeriodoOriginal() != null
+                    ? fpc.getPeriodoOriginal()
+                    : primero.getPeriodoAnterior());
+            dto.setPeriodoAnterior(ultimo.getPeriodoAnterior());
+            dto.setPeriodoNuevo(ultimo.getPeriodoNuevo());
+            dto.setUltimoOrigen(ultimo.getOrigen());
+            dto.setUltimaFechaCambio(ultimo.getFechaCambio());
+            dto.setUltimoUsuario(ultimo.getUsuario());
+            dto.setTotalCambios(detalles.size());
+            dto.setCambios(detalles);
+
+            if (origenFiltro != null && !origenFiltro.equalsIgnoreCase(dto.getUltimoOrigen())) {
+                continue;
+            }
+            if (tipoFiltro != null && (dto.getTipo() == null || !tipoFiltro.equalsIgnoreCase(dto.getTipo().trim()))) {
+                continue;
+            }
+            if (textoFiltro != null && !coincideFiltroCambioPeriodo(dto, textoFiltro)) {
+                continue;
+            }
+            agrupados.add(dto);
+        }
+
+        agrupados.sort(construirComparadorCambiosPeriodo(sortBy, sortDir));
+
+        int fromIndex = Math.min(safePage * safeSize, agrupados.size());
+        int toIndex = Math.min(fromIndex + safeSize, agrupados.size());
+        return new PageImpl<>(agrupados.subList(fromIndex, toIndex), pageable, agrupados.size());
+    }
+
+    private boolean coincideFiltroCambioPeriodo(FacturaCambiosPeriodoDTO dto, String filtroLower) {
+        if (dto.getComprobante() != null && dto.getComprobante().toLowerCase().contains(filtroLower)) {
+            return true;
+        }
+        if (dto.getNumero() != null && String.valueOf(dto.getNumero()).contains(filtroLower)) {
+            return true;
+        }
+        if (dto.getCobertura() != null && dto.getCobertura().toLowerCase().contains(filtroLower)) {
+            return true;
+        }
+        if (dto.getCodigoCobertura() != null && dto.getCodigoCobertura().toLowerCase().contains(filtroLower)) {
+            return true;
+        }
+        return dto.getUltimoUsuario() != null && dto.getUltimoUsuario().toLowerCase().contains(filtroLower);
+    }
+
+    private Comparator<FacturaCambiosPeriodoDTO> construirComparadorCambiosPeriodo(String sortBy, String sortDir) {
+        boolean asc = "asc".equalsIgnoreCase(sortDir);
+        String key = (sortBy != null) ? sortBy.trim().toLowerCase() : "fechacambio";
+
+        Comparator<FacturaCambiosPeriodoDTO> comp = switch (key) {
+            case "origen", "ultimoorigen" -> Comparator.comparing(
+                    FacturaCambiosPeriodoDTO::getUltimoOrigen, Comparator.nullsLast(String::compareToIgnoreCase));
+            case "comprobante" -> Comparator.comparing(
+                    FacturaCambiosPeriodoDTO::getComprobante, Comparator.nullsLast(String::compareToIgnoreCase));
+            case "cobertura" -> Comparator.comparing(
+                    FacturaCambiosPeriodoDTO::getCobertura, Comparator.nullsLast(String::compareToIgnoreCase));
+            case "periodooriginal" -> Comparator.comparing(
+                    FacturaCambiosPeriodoDTO::getPeriodoOriginal, Comparator.nullsLast(LocalDate::compareTo));
+            case "periodoanterior" -> Comparator.comparing(
+                    FacturaCambiosPeriodoDTO::getPeriodoAnterior, Comparator.nullsLast(LocalDate::compareTo));
+            case "periodonuevo" -> Comparator.comparing(
+                    FacturaCambiosPeriodoDTO::getPeriodoNuevo, Comparator.nullsLast(LocalDate::compareTo));
+            case "usuario", "ultimousuario" -> Comparator.comparing(
+                    FacturaCambiosPeriodoDTO::getUltimoUsuario, Comparator.nullsLast(String::compareToIgnoreCase));
+            case "totalcambios" -> Comparator.comparingInt(FacturaCambiosPeriodoDTO::getTotalCambios);
+            default -> Comparator.comparing(
+                    FacturaCambiosPeriodoDTO::getUltimaFechaCambio, Comparator.nullsLast(ZonedDateTime::compareTo));
+        };
+
+        if (!asc) {
+            comp = comp.reversed();
+        }
+        return comp.thenComparing(
+                FacturaCambiosPeriodoDTO::getUltimaFechaCambio,
+                Comparator.nullsLast(Comparator.reverseOrder())
+        );
+    }
+
+    private Long extraerIdCabeceraDeReferencia(String referencia) {
+        if (referencia == null || referencia.isBlank()) {
+            return null;
+        }
+        Matcher m = PATRON_ID_REFERENCIA.matcher(referencia);
+        if (m.find()) {
+            try {
+                return Long.parseLong(m.group(1));
+            } catch (NumberFormatException ignored) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private LocalDate parsearFechaFlexible(String valor) {
+        if (valor == null || valor.isBlank() || "SIN_PERIODO".equalsIgnoreCase(valor.trim())) {
+            return null;
+        }
+        return parsearFecha(valor);
     }
 
     // =========================================================================
@@ -449,55 +690,65 @@ public class GestionContableService {
             return null;
         }
 
-        // Verificar si está anulada manualmente o en comprobantes_anulados
+        // Verificar si está anulada manualmente, desanulada explícitamente, o en comprobantes_anulados
         Optional<FacturaAnuladaManual> manualOpt = facturaAnuladaManualRepository.findByIdCabecera(cab.getId());
         FacturaAnuladaDTO dto;
-        if (manualOpt.isPresent() && Boolean.TRUE.equals(manualOpt.get().getAnulada())) {
+        if (manualOpt.isPresent()) {
             FacturaAnuladaManual fam = manualOpt.get();
-            Cabecera cabAnulador = fam.getCabeceraAnulador();
-            Long idAnulador = fam.getIdCabeceraAnulador();
-            String compAnulador = fam.getComprobanteAnulador();
-            if (cabAnulador == null && idAnulador != null) {
-                cabAnulador = cabeceraRepository.findById(idAnulador).orElse(null);
-            }
-            if (cabAnulador == null && idAnulador == null && cab.getId() != null) {
-                List<FacturaAnuladaManual> vinculadas = facturaAnuladaManualRepository.findActivasPorIdsCabeceraOAnulador(List.of(cab.getId()));
-                if (vinculadas != null) {
-                    for (FacturaAnuladaManual vinc : vinculadas) {
-                        if (vinc != null && Objects.equals(vinc.getIdCabeceraAnulador(), cab.getId()) && vinc.getCabecera() != null) {
-                            cabAnulador = vinc.getCabecera();
-                            idAnulador = cabAnulador.getId();
-                            break;
+            if (Boolean.TRUE.equals(fam.getAnulada())) {
+                Cabecera cabAnulador = fam.getCabeceraAnulador();
+                Long idAnulador = fam.getIdCabeceraAnulador();
+                String compAnulador = fam.getComprobanteAnulador();
+                if (cabAnulador == null && idAnulador != null) {
+                    cabAnulador = cabeceraRepository.findById(idAnulador).orElse(null);
+                }
+                if (cabAnulador == null && idAnulador == null && cab.getId() != null) {
+                    List<FacturaAnuladaManual> vinculadas = facturaAnuladaManualRepository.findActivasPorIdsCabeceraOAnulador(List.of(cab.getId()));
+                    if (vinculadas != null) {
+                        for (FacturaAnuladaManual vinc : vinculadas) {
+                            if (vinc != null && Objects.equals(vinc.getIdCabeceraAnulador(), cab.getId()) && vinc.getCabecera() != null) {
+                                cabAnulador = vinc.getCabecera();
+                                idAnulador = cabAnulador.getId();
+                                break;
+                            }
                         }
                     }
                 }
+                if ((compAnulador == null || compAnulador.isBlank()) && cabAnulador != null) {
+                    compAnulador = formatearComprobanteCabecera(cabAnulador);
+                }
+                dto = construirFacturaAnuladaDTO(
+                        cab,
+                        true,
+                        "MANUAL",
+                        idAnulador,
+                        compAnulador,
+                        cabAnulador,
+                        fam.getFechaAnulacion(),
+                        fam.getUsuario());
+            } else {
+                // Desanulada explícitamente: prevalece sobre comprobantes_anulados
+                dto = construirFacturaAnuladaDTO(cab, false, null, null, null);
             }
-            if ((compAnulador == null || compAnulador.isBlank()) && cabAnulador != null) {
-                compAnulador = formatearComprobanteCabecera(cabAnulador);
-            }
-            dto = construirFacturaAnuladaDTO(
-                    cab,
-                    true,
-                    "MANUAL",
-                    idAnulador,
-                    compAnulador,
-                    cabAnulador,
-                    fam.getFechaAnulacion(),
-                    fam.getUsuario());
         } else if (estaEnComprobantesAnulados(cab.getId())) {
             dto = construirFacturaAnuladaDTO(cab, true, "GESTION", null, null);
         } else {
             dto = construirFacturaAnuladaDTO(cab, false, null, null, null);
         }
 
-        if (notificacionService != null && !dto.isAnulada()) {
-            notificacionService.buscarSolicitudAnulacionActiva(cab.getTipo(), cab.getLetra(), cab.getPtovta(), cab.getNumero())
-                    .ifPresent(notif -> {
-                        dto.setTieneSolicitudAnulacion(true);
-                        dto.setIdNotificacionSolicitud(notif.getId());
-                        dto.setUsuarioSolicitante(notif.getUsuarioOrigen());
-                        dto.setMotivoSolicitudAnulacion(notif.getMensaje());
-                    });
+        if (notificacionService != null) {
+            if (!dto.isAnulada()) {
+                notificacionService.buscarSolicitudAnulacionActiva(cab.getTipo(), cab.getLetra(), cab.getPtovta(), cab.getNumero())
+                        .ifPresent(notif -> {
+                            dto.setTieneSolicitudAnulacion(true);
+                            dto.setIdNotificacionSolicitud(notif.getId());
+                            dto.setUsuarioSolicitante(notif.getUsuarioOrigen());
+                            dto.setMotivoSolicitudAnulacion(notif.getMensaje());
+                        });
+            } else {
+                notificacionService.buscarSolicitudReversionActiva(cab.getTipo(), cab.getLetra(), cab.getPtovta(), cab.getNumero())
+                        .ifPresent(notif -> aplicarDatosSolicitudReversion(dto, notif));
+            }
         }
         return dto;
     }
@@ -572,8 +823,13 @@ public class GestionContableService {
         if (manualAnuladores != null) {
             idsNoElegibles.addAll(manualAnuladores);
         }
-        // 3. Documentos anulados en comprobantes_anulados
-        idsNoElegibles.addAll(obtenerIdsEnComprobantesAnulados(idsEvaluar));
+        // 3. Documentos anulados en comprobantes_anulados (excluyendo los desanulados manualmente)
+        Set<Long> enComprobantesAnulados = obtenerIdsEnComprobantesAnulados(idsEvaluar);
+        List<Long> desanuladosManual = facturaAnuladaManualRepository.findIdsCabeceraDesanuladasManual();
+        if (desanuladosManual != null && !desanuladosManual.isEmpty()) {
+            enComprobantesAnulados.removeAll(desanuladosManual);
+        }
+        idsNoElegibles.addAll(enComprobantesAnulados);
 
         // 4. Documentos anulados o anuladores detectados contablemente en el historial familiar
         if (auditoriaService != null) {
@@ -666,6 +922,22 @@ public class GestionContableService {
             }
         }
 
+        Map<String, Notificacion> solicitudesReversionPorClave = new java.util.HashMap<>();
+        if (notificacionService != null) {
+            List<Notificacion> solicitudesRev = notificacionService.obtenerSolicitudesReversionAnulacion();
+            if (solicitudesRev != null) {
+                for (Notificacion n : solicitudesRev) {
+                    if (n == null) continue;
+                    String t = n.getTipoDoc() != null ? n.getTipoDoc().trim().toUpperCase() : "";
+                    String l = n.getLetraDoc() != null ? n.getLetraDoc().trim().toUpperCase() : "";
+                    int pv = n.getPtoVta() != null ? n.getPtoVta() : 0;
+                    int num = n.getNumero() != null ? n.getNumero() : 0;
+                    solicitudesReversionPorClave.putIfAbsent(String.format("%s-%s-%d-%d", t, l, pv, num), n);
+                    solicitudesReversionPorClave.putIfAbsent(String.format("%s-%s-%d-%d", resolverTipoBaseDoc(t), l, pv, num), n);
+                }
+            }
+        }
+
         return manuales.map(fam -> {
             Cabecera cabAnulador = fam.getCabeceraAnulador();
             Long idAnulador = fam.getIdCabeceraAnulador();
@@ -678,7 +950,7 @@ public class GestionContableService {
                     compAnulador = formatearComprobanteCabecera(inversa);
                 }
             }
-            return construirFacturaAnuladaDTO(
+            FacturaAnuladaDTO dto = construirFacturaAnuladaDTO(
                     fam.getCabecera(),
                     true,
                     "MANUAL",
@@ -687,6 +959,21 @@ public class GestionContableService {
                     cabAnulador,
                     fam.getFechaAnulacion(),
                     fam.getUsuario());
+            if (!solicitudesReversionPorClave.isEmpty() && fam.getCabecera() != null) {
+                Cabecera c = fam.getCabecera();
+                String t = c.getTipo() != null ? c.getTipo().trim().toUpperCase() : "";
+                String l = c.getLetra() != null ? c.getLetra().trim().toUpperCase() : "";
+                int pv = c.getPtovta() != null ? c.getPtovta() : 0;
+                int num = c.getNumero() != null ? c.getNumero() : 0;
+                Notificacion notifRev = solicitudesReversionPorClave.get(String.format("%s-%s-%d-%d", t, l, pv, num));
+                if (notifRev == null) {
+                    notifRev = solicitudesReversionPorClave.get(String.format("%s-%s-%d-%d", resolverTipoBaseDoc(t), l, pv, num));
+                }
+                if (notifRev != null) {
+                    aplicarDatosSolicitudReversion(dto, notifRev);
+                }
+            }
+            return dto;
         });
     }
 
@@ -778,8 +1065,12 @@ public class GestionContableService {
 
         facturaAnuladaManualRepository.save(fam);
 
-        if (nuevaAnulada && notificacionService != null) {
-            notificacionService.eliminarSolicitudesAnulacionParaDocumento(cab.getTipo(), cab.getLetra(), cab.getPtovta(), cab.getNumero());
+        if (notificacionService != null) {
+            if (nuevaAnulada) {
+                notificacionService.eliminarSolicitudesAnulacionParaDocumento(cab.getTipo(), cab.getLetra(), cab.getPtovta(), cab.getNumero());
+            } else {
+                notificacionService.completarSolicitudesReversionParaDocumento(cab.getTipo(), cab.getLetra(), cab.getPtovta(), cab.getNumero(), usuario);
+            }
         }
 
         String refDoc;
@@ -992,13 +1283,37 @@ public class GestionContableService {
         return TIPOS_RECIBO_OP.contains(cab.getTipo().trim().toUpperCase());
     }
 
+    private void aplicarDatosSolicitudReversion(FacturaAnuladaDTO dto, Notificacion notif) {
+        if (dto == null || notif == null) return;
+        dto.setTieneSolicitudReversion(true);
+        dto.setIdNotificacionSolicitudReversion(notif.getId());
+        dto.setUsuarioSolicitanteReversion(notif.getUsuarioOrigen());
+        String msg = notif.getMensaje();
+        if (msg != null && msg.contains("Motivo: ")) {
+            dto.setMotivoSolicitudReversion(msg.substring(msg.indexOf("Motivo: ") + "Motivo: ".length()).trim());
+        } else {
+            dto.setMotivoSolicitudReversion(msg);
+        }
+    }
+
+    private static String resolverTipoBaseDoc(String tipo) {
+        if (tipo == null || tipo.trim().isEmpty()) return "";
+        String t = tipo.trim().toUpperCase();
+        if (t.startsWith("FC") || t.startsWith("FAC")) return "FC";
+        if (t.startsWith("NC")) return "NC";
+        if (t.startsWith("ND")) return "ND";
+        if (t.startsWith("RC")) return "RC";
+        if (t.startsWith("OP")) return "OP";
+        return t;
+    }
+
     private boolean estaDocumentoAnulado(Long idCabecera) {
         if (idCabecera == null) {
             return false;
         }
         Optional<FacturaAnuladaManual> manualOpt = facturaAnuladaManualRepository.findByIdCabecera(idCabecera);
-        if (manualOpt.isPresent() && Boolean.TRUE.equals(manualOpt.get().getAnulada())) {
-            return true;
+        if (manualOpt.isPresent()) {
+            return Boolean.TRUE.equals(manualOpt.get().getAnulada());
         }
         return estaEnComprobantesAnulados(idCabecera);
     }

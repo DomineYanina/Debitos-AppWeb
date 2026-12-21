@@ -49,6 +49,7 @@ export class HelpDrawerComponent {
     documentos: false,
     historial: false,
     exportacion: false,
+    importacion: false,
     adminSimulacion: false,
     adminNotificaciones: false,
     adminConciliacion: false,

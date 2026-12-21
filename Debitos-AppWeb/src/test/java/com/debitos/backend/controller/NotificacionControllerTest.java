@@ -184,4 +184,73 @@ class NotificacionControllerTest {
                 "yanina", "FC", "A", 31, 1865, "Factura duplicada"
         );
     }
+
+    @Test
+    @DisplayName("Solicitar reversión de anulación (anulación errónea) - Retorna 200 OK")
+    void testSolicitarReversionAnulacion() throws Exception {
+        Map<String, Object> body = Map.of(
+                "usuario", "FernandaCortes",
+                "tipoDoc", "FC",
+                "letraDoc", "A",
+                "puntoVenta", 30,
+                "numero", 2153,
+                "motivo", "No correspondía anular"
+        );
+
+        mockMvc.perform(post("/api/notificaciones/solicitar-reversion-anulacion")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mensaje").value("Solicitud de anulación errónea registrada y notificada con éxito"));
+
+        verify(notificacionService, times(1)).registrarSolicitudReversionAnulacion(
+                "FernandaCortes", "FC", "A", 30, 2153, "No correspondía anular"
+        );
+    }
+
+    @Test
+    @DisplayName("Cancelar solicitud de reversión de anulación - Retorna 200 OK")
+    void testCancelarSolicitudReversion() throws Exception {
+        Map<String, Object> body = Map.of(
+                "usuario", "FernandaCortes",
+                "tipoDoc", "FC",
+                "letraDoc", "A",
+                "puntoVenta", 30,
+                "numero", 2153
+        );
+
+        mockMvc.perform(post("/api/notificaciones/cancelar-solicitud-reversion")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mensaje").value("Solicitud de anulación errónea cancelada con éxito"));
+
+        verify(notificacionService, times(1)).cancelarSolicitudReversionAnulacion(
+                "FC", "A", 30, 2153, "FernandaCortes"
+        );
+    }
+
+    @Test
+    @DisplayName("Rechazar solicitud de reversión de anulación - Retorna 200 OK")
+    void testRechazarSolicitudReversion() throws Exception {
+        Map<String, Object> body = Map.of(
+                "usuario", "Yanina",
+                "idNotificacion", 44,
+                "tipoDoc", "FC",
+                "letraDoc", "A",
+                "puntoVenta", 30,
+                "numero", 2153,
+                "motivoRechazo", "Anulación verificada en Gestión"
+        );
+
+        mockMvc.perform(post("/api/notificaciones/rechazar-solicitud-reversion")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mensaje").value("Solicitud de anulación errónea rechazada con éxito"));
+
+        verify(notificacionService, times(1)).rechazarSolicitudReversionAnulacion(
+                44L, "FC", "A", 30, 2153, "Anulación verificada en Gestión", "Yanina"
+        );
+    }
 }

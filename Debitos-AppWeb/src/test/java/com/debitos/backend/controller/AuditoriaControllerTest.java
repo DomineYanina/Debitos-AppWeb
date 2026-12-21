@@ -1,7 +1,10 @@
 package com.debitos.backend.controller;
 
 import com.debitos.backend.dto.*;
+import com.debitos.backend.exception.GlobalExceptionHandler;
+import com.debitos.backend.model.MotivoEquivalenciaCobertura;
 import com.debitos.backend.model.RegistroUsabilidad;
+import com.debitos.backend.repository.MotivoEquivalenciaCoberturaRepository;
 import com.debitos.backend.repository.RegistroUsabilidadRepository;
 import com.debitos.backend.service.AuditoriaService;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -17,6 +20,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -34,6 +39,9 @@ class AuditoriaControllerTest {
     @Mock
     private RegistroUsabilidadRepository registroUsabilidadRepository;
 
+    @Mock
+    private MotivoEquivalenciaCoberturaRepository motivoEquivalenciaCoberturaRepository;
+
     @InjectMocks
     private AuditoriaController auditoriaController;
 
@@ -41,7 +49,9 @@ class AuditoriaControllerTest {
 
     @BeforeEach
     void setUp() {
-        mockMvc = MockMvcBuilders.standaloneSetup(auditoriaController).build();
+        mockMvc = MockMvcBuilders.standaloneSetup(auditoriaController)
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
     }
 
     @Test
@@ -296,5 +306,100 @@ class AuditoriaControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].codigo").value("420101"))
                 .andExpect(jsonPath("$[0].descripcion").value("CONSULTA"));
+    }
+
+    @Test
+    @DisplayName("POST /api/auditoria/homologar-motivo - Rechaza 400 Bad Request para textos referenciales tipo Idem")
+    void testHomologarMotivo_RechazaTextoReferencialIdem() throws Exception {
+        Map<String, String> payload = Map.of(
+                "codigoCobertura", "573",
+                "textoOriginal", "Idem débito anterior",
+                "motivoHomologado", "Iva mal facturado"
+        );
+
+        mockMvc.perform(post("/api/auditoria/homologar-motivo")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(payload)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("referencial")));
+
+        verify(motivoEquivalenciaCoberturaRepository, never()).save(any(MotivoEquivalenciaCobertura.class));
+    }
+
+    @Test
+    @DisplayName("POST /api/auditoria/homologar-motivo - Guarda equivalencia válida para texto concreto")
+    void testHomologarMotivo_GuardaTextoConcreto() throws Exception {
+        when(motivoEquivalenciaCoberturaRepository.findByCodigoCoberturaAndTextoOriginalCobertura(
+                "573", "Obligatorio -Refacturar SIN IVA")).thenReturn(Optional.empty());
+
+        Map<String, String> payload = Map.of(
+                "codigoCobertura", "573",
+                "textoOriginal", "  Obligatorio -Refacturar SIN IVA  ",
+                "motivoHomologado", "Iva mal facturado"
+        );
+
+        mockMvc.perform(post("/api/auditoria/homologar-motivo")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(payload)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mensaje").value("Equivalencia de motivo registrada exitosamente"));
+
+        verify(motivoEquivalenciaCoberturaRepository, times(1)).save(any(MotivoEquivalenciaCobertura.class));
+    }
+
+    @Test
+    @DisplayName("GET /api/auditoria/plantilla-debitos - Retorna xlsx válido con 13 columnas e Instrucciones")
+    void testDescargarPlantillaDebitos() throws Exception {
+        byte[] xlsx = mockMvc.perform(get("/api/auditoria/plantilla-debitos"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("plantilla_debitos_unificada.xlsx")))
+                .andExpect(content().contentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .andReturn()
+                .getResponse()
+                .getContentAsByteArray();
+
+        try (org.apache.poi.xssf.usermodel.XSSFWorkbook wb =
+                     new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(xlsx))) {
+            org.apache.poi.ss.usermodel.Sheet datos = wb.getSheetAt(0);
+            org.apache.poi.ss.usermodel.Sheet instrucciones = wb.getSheet("Instrucciones");
+            org.junit.jupiter.api.Assertions.assertNotNull(datos);
+            org.junit.jupiter.api.Assertions.assertNotNull(instrucciones);
+            org.junit.jupiter.api.Assertions.assertEquals(13, datos.getRow(0).getLastCellNum());
+            org.junit.jupiter.api.Assertions.assertEquals("Carnet", datos.getRow(0).getCell(0).getStringCellValue());
+            org.junit.jupiter.api.Assertions.assertEquals("Comentarios Refactura", datos.getRow(0).getCell(12).getStringCellValue());
+            // Las columnas obligatorias tienen distinto color de relleno que las opcionales
+            org.junit.jupiter.api.Assertions.assertNotEquals(
+                    datos.getRow(0).getCell(0).getCellStyle().getFillForegroundColorColor(),
+                    datos.getRow(0).getCell(8).getCellStyle().getFillForegroundColorColor()
+            );
+            // La hoja Instrucciones incluye códigos del catálogo de motivos
+            boolean tieneCodigo = false;
+            for (org.apache.poi.ss.usermodel.Row r : instrucciones) {
+                if (r.getCell(0) != null && "1.4".equals(r.getCell(0).toString().trim())) {
+                    tieneCodigo = true;
+                    break;
+                }
+            }
+            org.junit.jupiter.api.Assertions.assertTrue(tieneCodigo, "Debe incluir códigos de CatalogoMotivo en Instrucciones");
+
+            // Round-trip: agregar una fila a la plantilla descargada y verificar que PlantillaUnificadaParser la lea bien
+            org.apache.poi.ss.usermodel.Row fila = datos.createRow(1);
+            fila.createCell(0).setCellValue("12345/01");
+            fila.createCell(1).setCellValue("PEREZ JUAN");
+            fila.createCell(2).setCellValue("PLAN 210");
+            fila.createCell(3).setCellValue("15/03/2026");
+            fila.createCell(4).setCellValue("420101");
+            fila.createCell(5).setCellValue("CONSULTA");
+            fila.createCell(6).setCellValue(1);
+            fila.createCell(7).setCellValue("1.10");
+            fila.createCell(9).setCellValue(1200.50);
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            wb.write(bos);
+            var doc = new com.debitos.backend.service.importacion.PlantillaUnificadaParser()
+                    .parsear("443 31-1937.xlsx", new java.io.ByteArrayInputStream(bos.toByteArray()));
+            org.junit.jupiter.api.Assertions.assertEquals(1, doc.getItems().size());
+            org.junit.jupiter.api.Assertions.assertEquals("1.10", doc.getItems().get(0).getMotivoDebitoCodigoOperador());
+            org.junit.jupiter.api.Assertions.assertTrue(doc.getColumnasFaltantesOpcionales().isEmpty());
+        }
     }
 }

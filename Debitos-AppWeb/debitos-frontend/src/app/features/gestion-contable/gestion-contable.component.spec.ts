@@ -30,6 +30,7 @@ describe('GestionContableComponent', () => {
     contableServiceMock = {
       listarCoberturas: vi.fn().mockReturnValue(of(emptyPage)),
       listarFacturasPeriodoCorregido: vi.fn().mockReturnValue(of(emptyPage)),
+      listarCambiosPeriodo: vi.fn().mockReturnValue(of(emptyPage)),
       listarPrestaciones: vi.fn().mockReturnValue(of(emptyPage)),
       listarFacturasAnuladas: vi.fn().mockReturnValue(of(emptyPage)),
       obtenerHistorial: vi.fn().mockReturnValue(of(emptyPage)),
@@ -41,6 +42,7 @@ describe('GestionContableComponent', () => {
     excelExportServiceMock = {
       exportarGestionCoberturas: vi.fn().mockResolvedValue(undefined),
       exportarGestionPeriodos: vi.fn().mockResolvedValue(undefined),
+      exportarCambiosPeriodo: vi.fn().mockResolvedValue(undefined),
       exportarGestionPrestaciones: vi.fn().mockResolvedValue(undefined),
       exportarGestionFacturasAnuladas: vi.fn().mockResolvedValue(undefined),
       exportarGestionHistorial: vi.fn().mockResolvedValue(undefined)
@@ -51,7 +53,9 @@ describe('GestionContableComponent', () => {
     };
 
     notificacionServiceMock = {
-      rechazarSolicitudAnulacion: vi.fn().mockReturnValue(of({ mensaje: 'ok' }))
+      cargarNotificaciones: vi.fn(),
+      rechazarSolicitudAnulacion: vi.fn().mockReturnValue(of({ mensaje: 'ok' })),
+      rechazarSolicitudReversionAnulacion: vi.fn().mockReturnValue(of({ mensaje: 'ok' }))
     };
 
     await TestBed.configureTestingModule({
@@ -173,7 +177,7 @@ describe('GestionContableComponent', () => {
       expect(component.mensajeExito).toContain('Archivo Excel de Coberturas generado exitosamente.');
     });
 
-    it('exportarAExcel en Periodos debe llamar a listarFacturasPeriodoCorregido y exportar con excelExportService', async () => {
+    it('exportarAExcel en Periodos debe llamar a listarCambiosPeriodo y exportar con excelExportService', async () => {
       component.subSolapaActiva = 'periodos';
       const mockData = {
         content: [{
@@ -182,23 +186,99 @@ describe('GestionContableComponent', () => {
           letra: 'A',
           ptovta: 30,
           numero: 1001,
-          fecha: '2026-05-10',
-          periodoOriginal: '2026-05-01',
-          periodoCorregido: '2026-06-01',
+          comprobante: 'FC A0030-00001001',
+          fechaEmision: '2026-05-10',
           codigoCobertura: '443',
           cobertura: 'OSDE',
-          importe: 50000
+          importe: 50000,
+          periodoOriginal: '2026-05-01',
+          periodoAnterior: '2026-05-01',
+          periodoNuevo: '2026-06-01',
+          ultimoOrigen: 'MANUAL',
+          ultimaFechaCambio: '2026-06-02T10:00:00Z',
+          ultimoUsuario: 'Yanina',
+          totalCambios: 1,
+          cambios: []
         }]
       };
-      contableServiceMock.listarFacturasPeriodoCorregido.mockReturnValue(of(mockData));
+      contableServiceMock.listarCambiosPeriodo.mockReturnValue(of(mockData));
 
       await component.exportarAExcel();
 
-      expect(contableServiceMock.listarFacturasPeriodoCorregido).toHaveBeenCalledWith(0, 10000);
-      expect(excelExportServiceMock.exportarGestionPeriodos).toHaveBeenCalled();
-      expect(excelExportServiceMock.exportarGestionPeriodos.mock.calls[0][0]).toEqual(mockData.content);
-      expect(excelExportServiceMock.exportarGestionPeriodos.mock.calls[0][1]).toContain('gestion_periodos_corregidos_');
+      expect(contableServiceMock.listarCambiosPeriodo).toHaveBeenCalledWith('TODOS', 'TODOS', '', 0, 10000, undefined, undefined);
+      expect(excelExportServiceMock.exportarCambiosPeriodo).toHaveBeenCalled();
+      expect(excelExportServiceMock.exportarCambiosPeriodo.mock.calls[0][0]).toEqual(mockData.content);
+      expect(excelExportServiceMock.exportarCambiosPeriodo.mock.calls[0][1]).toContain('gestion_periodos_facturas_');
       expect(component.mensajeExito).toContain('Archivo Excel de Períodos de Facturas generado exitosamente.');
+    });
+
+    it('debe cargar cambios de período al seleccionar solapa periodos y permitir expandir filas con múltiples cambios', () => {
+      const mockCambios = {
+        content: [{
+          idCabecera: 55,
+          tipo: 'FAC',
+          letra: 'A',
+          ptovta: 30,
+          numero: 4433,
+          comprobante: 'FAC A0030-00004433',
+          fechaEmision: '2024-04-16',
+          codigoCobertura: '520',
+          cobertura: 'O.S.APM',
+          importe: 26588719.44,
+          periodoOriginal: '2024-03-01',
+          periodoAnterior: '2024-04-01',
+          periodoNuevo: '2024-05-01',
+          ultimoOrigen: 'MANUAL',
+          ultimaFechaCambio: '2026-12-11T14:00:00Z',
+          ultimoUsuario: 'Yanina',
+          totalCambios: 2,
+          cambios: [
+            {
+              idHistorial: 2,
+              origen: 'MANUAL',
+              periodoAnterior: '2024-04-01',
+              periodoNuevo: '2024-05-01',
+              fechaCambio: '2026-12-11T14:00:00Z',
+              usuario: 'Yanina'
+            },
+            {
+              idHistorial: 1,
+              origen: 'SINCRONIZACION',
+              periodoAnterior: '2024-03-01',
+              periodoNuevo: '2024-04-01',
+              fechaCambio: '2026-12-10T00:00:00Z',
+              usuario: 'SISTEMA_AUTO'
+            }
+          ]
+        }],
+        totalElements: 1,
+        totalPages: 1,
+        number: 0,
+        size: 20,
+        first: true,
+        last: true
+      };
+      contableServiceMock.listarCambiosPeriodo.mockReturnValue(of(mockCambios));
+
+      component.seleccionarSubSolapa('periodos');
+      fixture.detectChanges();
+
+      expect(contableServiceMock.listarCambiosPeriodo).toHaveBeenCalled();
+      expect(component.estaPeriodoExpandido(55)).toBe(false);
+
+      component.toggleExpandirPeriodo(55);
+      fixture.detectChanges();
+
+      expect(component.estaPeriodoExpandido(55)).toBe(true);
+      const tableText = fixture.nativeElement.querySelector('table.data-table')?.textContent || '';
+      expect(tableText).not.toContain('Origen');
+      expect(tableText).not.toContain('Usuario');
+      const subtable = fixture.nativeElement.querySelector('.expanded-subtable');
+      expect(subtable).toBeTruthy();
+      expect(subtable.textContent).toContain('01/03/2024');
+      expect(subtable.textContent).toContain('01/04/2024');
+      expect(subtable.textContent).toContain('01/05/2024');
+      expect(subtable.textContent).not.toContain('SISTEMA_AUTO');
     });
 
     it('exportarAExcel en Prestaciones debe llamar a listarPrestaciones con size 10000 y exportar', async () => {
@@ -802,6 +882,81 @@ describe('GestionContableComponent', () => {
       });
       expect(component.modalRechazoVisible).toBe(false);
       expect(component.modalAnulacionVisible).toBe(false);
+    });
+
+    it('debería procesar queryParams con abrirModalDetalle y abrir el modal de detalle para evaluar reversión', () => {
+      const mockAnulada = {
+        idCabecera: 555,
+        comprobante: 'FC A0030-00002153',
+        tipo: 'FC',
+        letra: 'A',
+        ptovta: 30,
+        numero: 2153,
+        fecha: '2026-07-01',
+        periodo: '2026-07-01',
+        codigoCobertura: '10',
+        cobertura: 'OSDE',
+        importe: 10000,
+        anulada: true,
+        origenAnulacion: 'MANUAL' as const,
+        tieneSolicitudReversion: true,
+        idNotificacionSolicitudReversion: 88,
+        usuarioSolicitanteReversion: 'FernandaCortes',
+        motivoSolicitudReversion: 'No correspondía anular'
+      };
+      contableServiceMock.buscarFacturaParaAnulacion.mockReturnValue(of(mockAnulada));
+
+      const route = TestBed.inject(ActivatedRoute);
+      (route as any).queryParams = of({
+        subSolapa: 'anuladas',
+        abrirModalDetalle: 'true',
+        tipo: 'FC',
+        letra: 'A',
+        ptoVta: '30',
+        numero: '2153'
+      });
+
+      component.ngOnInit();
+
+      expect(component.subSolapaActiva).toBe('anuladas');
+      expect(contableServiceMock.buscarFacturaParaAnulacion).toHaveBeenCalledWith('FC', 'A', 30, 2153);
+      expect(component.modalDetalleAnulacionVisible).toBe(true);
+      expect(component.detalleAnulacionSeleccionada).toEqual(mockAnulada);
+    });
+
+    it('debe abrir modal de rechazo de reversión y llamar a notificacionService.rechazarSolicitudReversionAnulacion', () => {
+      component.detalleAnulacionSeleccionada = {
+        idCabecera: 555,
+        tipo: 'FC',
+        letra: 'A',
+        ptovta: 30,
+        numero: 2153,
+        comprobante: 'FC A0030-00002153',
+        anulada: true,
+        tieneSolicitudReversion: true,
+        idNotificacionSolicitudReversion: 88,
+        usuarioSolicitanteReversion: 'FernandaCortes',
+        motivoSolicitudReversion: 'No correspondía anular'
+      } as any;
+      component.modalDetalleAnulacionVisible = true;
+
+      component.abrirModalRechazoReversion();
+      expect(component.modalRechazoReversionVisible).toBe(true);
+
+      component.motivoRechazoReversion = 'Anulación correcta';
+      component.confirmarRechazarSolicitudReversion();
+
+      expect(notificacionServiceMock.rechazarSolicitudReversionAnulacion).toHaveBeenCalledWith({
+        idNotificacion: 88,
+        tipoDoc: 'FC',
+        letraDoc: 'A',
+        puntoVenta: 30,
+        numero: 2153,
+        motivoRechazo: 'Anulación correcta'
+      });
+      expect(component.modalRechazoReversionVisible).toBe(false);
+      expect(component.modalDetalleAnulacionVisible).toBe(false);
+      expect(notificacionServiceMock.cargarNotificaciones).toHaveBeenCalled();
     });
   });
 });

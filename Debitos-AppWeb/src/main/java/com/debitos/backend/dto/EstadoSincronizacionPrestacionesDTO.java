@@ -17,6 +17,9 @@ public class EstadoSincronizacionPrestacionesDTO {
     private LocalDateTime ultimaSincronizacion;
     private String ultimoUsuario;
     private Integer ultimasInsertadas;
+    private long alertasBloqueadasRecientes;
+    private LocalDateTime ultimaModificacionFecha;
+    private Integer ultimasPrestacionesActualizadas;
 
     public EstadoSincronizacionPrestacionesDTO() {
     }
@@ -123,5 +126,29 @@ public class EstadoSincronizacionPrestacionesDTO {
 
     public void setUltimasInsertadas(Integer ultimasInsertadas) {
         this.ultimasInsertadas = ultimasInsertadas;
+    }
+
+    public long getAlertasBloqueadasRecientes() {
+        return alertasBloqueadasRecientes;
+    }
+
+    public void setAlertasBloqueadasRecientes(long alertasBloqueadasRecientes) {
+        this.alertasBloqueadasRecientes = alertasBloqueadasRecientes;
+    }
+
+    public LocalDateTime getUltimaModificacionFecha() {
+        return ultimaModificacionFecha;
+    }
+
+    public void setUltimaModificacionFecha(LocalDateTime ultimaModificacionFecha) {
+        this.ultimaModificacionFecha = ultimaModificacionFecha;
+    }
+
+    public Integer getUltimasPrestacionesActualizadas() {
+        return ultimasPrestacionesActualizadas;
+    }
+
+    public void setUltimasPrestacionesActualizadas(Integer ultimasPrestacionesActualizadas) {
+        this.ultimasPrestacionesActualizadas = ultimasPrestacionesActualizadas;
     }
 }

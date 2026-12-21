@@ -40,6 +40,10 @@ public class FacturaAnuladaDTO {
     private Long idNotificacionSolicitud;
     private String usuarioSolicitante;
     private String motivoSolicitudAnulacion;
+    private boolean tieneSolicitudReversion;
+    private Long idNotificacionSolicitudReversion;
+    private String usuarioSolicitanteReversion;
+    private String motivoSolicitudReversion;
 
     public FacturaAnuladaDTO() {}
 
@@ -201,6 +205,38 @@ public class FacturaAnuladaDTO {
 
     public void setMotivoSolicitudAnulacion(String motivoSolicitudAnulacion) {
         this.motivoSolicitudAnulacion = motivoSolicitudAnulacion;
+    }
+
+    public boolean isTieneSolicitudReversion() {
+        return tieneSolicitudReversion;
+    }
+
+    public void setTieneSolicitudReversion(boolean tieneSolicitudReversion) {
+        this.tieneSolicitudReversion = tieneSolicitudReversion;
+    }
+
+    public Long getIdNotificacionSolicitudReversion() {
+        return idNotificacionSolicitudReversion;
+    }
+
+    public void setIdNotificacionSolicitudReversion(Long idNotificacionSolicitudReversion) {
+        this.idNotificacionSolicitudReversion = idNotificacionSolicitudReversion;
+    }
+
+    public String getUsuarioSolicitanteReversion() {
+        return usuarioSolicitanteReversion;
+    }
+
+    public void setUsuarioSolicitanteReversion(String usuarioSolicitanteReversion) {
+        this.usuarioSolicitanteReversion = usuarioSolicitanteReversion;
+    }
+
+    public String getMotivoSolicitudReversion() {
+        return motivoSolicitudReversion;
+    }
+
+    public void setMotivoSolicitudReversion(String motivoSolicitudReversion) {
+        this.motivoSolicitudReversion = motivoSolicitudReversion;
     }
 
     public String getTipoRegistro() {

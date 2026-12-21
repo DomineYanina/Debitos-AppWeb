@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import * as ExcelJS from 'exceljs';
 import { ExcelExportService } from './excel-export';
 import { vi } from 'vitest';
 
@@ -691,6 +692,50 @@ describe('ExcelExportService', () => {
       expect(saveAs).toHaveBeenCalled();
     });
 
+    it('exportarCambiosPeriodo debería generar archivo con resumen y detalle de cambios y llamar a saveAs', async () => {
+      const data = [
+        {
+          idCabecera: 1,
+          tipo: 'FAC',
+          letra: 'A',
+          ptovta: 30,
+          numero: 4433,
+          comprobante: 'FAC A0030-00004433',
+          fechaEmision: '2024-04-16',
+          codigoCobertura: '520',
+          cobertura: 'O.S.APM',
+          importe: 26588719.44,
+          periodoOriginal: '2024-03-01',
+          periodoAnterior: '2024-04-01',
+          periodoNuevo: '2024-05-01',
+          ultimoOrigen: 'MANUAL' as const,
+          ultimaFechaCambio: '2026-12-11T14:00:00Z',
+          ultimoUsuario: 'Yanina',
+          totalCambios: 2,
+          cambios: [
+            {
+              idHistorial: 2,
+              origen: 'MANUAL' as const,
+              periodoAnterior: '2024-04-01',
+              periodoNuevo: '2024-05-01',
+              fechaCambio: '2026-12-11T14:00:00Z',
+              usuario: 'Yanina'
+            },
+            {
+              idHistorial: 1,
+              origen: 'SINCRONIZACION' as const,
+              periodoAnterior: '2024-03-01',
+              periodoNuevo: '2024-04-01',
+              fechaCambio: '2026-12-10T00:00:00Z',
+              usuario: 'SISTEMA_AUTO'
+            }
+          ]
+        }
+      ];
+      await service.exportarCambiosPeriodo(data, 'cambios_periodos.xlsx');
+      expect(saveAs).toHaveBeenCalled();
+    });
+
     it('exportarGestionPrestaciones debería generar archivo y llamar a saveAs', async () => {
       const data = [
         { codigo: '420101', descripcion: 'CONSULTA', estado: 'Considerar', estadoAmbulatorio: 'Considerar', estadoInternado: 'No considerar' }
@@ -738,6 +783,158 @@ describe('ExcelExportService', () => {
       ];
       await service.exportarGestionHistorial(data, '', 'historial.xlsx');
       expect(saveAs).toHaveBeenCalled();
+    });
+  });
+
+  describe('Exportación de Conciliación de Débitos', () => {
+    it('no debería guardar archivo si la lista de débitos está vacía', async () => {
+      await service.exportarConciliacionDebitos([], { filtroLabel: 'Solo matcheadas' }, 'conciliacion.xlsx');
+      expect(saveAs).not.toHaveBeenCalled();
+    });
+
+    it('debería exportar todos los débitos con encabezados, totales y metadatos del filtro', async () => {
+      const ExcelJS = await import('exceljs');
+      const items: any[] = [
+        {
+          idTemporal: 'M-1',
+          estado: 'MATCH_EXACTO',
+          socio: '2215135/1',
+          paciente: 'SALAZAR, TADEO NATANAEL',
+          fecha: '2026-08-04',
+          codigo: '00060791 - ME',
+          descripcion: 'ONDANSETRON 8MG CELTYC',
+          medico: 'PEREZ, JUAN',
+          facturado: 80982.05,
+          debitado: 80982.05,
+          motivoOriginal: 'ALT DEM',
+          motivoHomologado: 'Alta demorada',
+          motivoRefacturaHomologado: 'Facturado en tiempo y forma',
+          importeRefactura: 25252.25,
+          comentarioRefactura: 'Prueba 1'
+        },
+        {
+          idTemporal: 'NM-1',
+          estado: 'NO_ENCONTRADO',
+          socio: '2430056/0',
+          paciente: 'QUIROGA, FACUNDO JOSE',
+          fecha: '2026-08-07',
+          codigo: '00050933 - ME',
+          descripcion: 'SEVORANE',
+          facturado: 20858.53,
+          debitado: 20858.53,
+          motivoOriginal: '',
+          motivoHomologado: '',
+          motivoNoMatch: 'No se encontró coincidencia exacta'
+        }
+      ];
+
+      await service.exportarConciliacionDebitos(
+        items,
+        {
+          filtroLabel: 'Solo no matcheadas',
+          nombreArchivoOrigen: '405 30-4433.xlsx',
+          nombreCobertura: 'ASOCIACION MUTUAL SANCOR SALUD',
+          facturaDetectada: 'FAC B 0030-00004433'
+        },
+        'Conciliacion_FAC_B_0030_solo_no_matcheadas.xlsx'
+      );
+
+      expect(saveAs).toHaveBeenCalledTimes(1);
+      const [blob, filename] = saveAs.mock.calls[0];
+      expect(filename).toBe('Conciliacion_FAC_B_0030_solo_no_matcheadas.xlsx');
+
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(await blob.arrayBuffer());
+      const ws = wb.getWorksheet('Conciliación Débitos');
+      expect(ws).toBeTruthy();
+      expect(ws?.getCell('A1').value).toContain('SOLO NO MATCHEADAS');
+      expect(ws?.getCell('A2').value).toContain('405 30-4433.xlsx');
+      expect(ws?.getCell('A2').value).toContain('Débitos exportados: 2');
+      expect(ws?.getRow(4).getCell(1).value).toBe('Estado');
+      expect(ws?.getRow(4).getCell(10).value).toBe('Motivo Homologado');
+      expect(ws?.getRow(5).getCell(1).value).toBe('Match Exacto');
+      expect(ws?.getRow(5).getCell(5).value).toBe('00060791 - ME');
+      expect(ws?.getRow(6).getCell(1).value).toBe('Pendiente');
+      expect(ws?.getRow(6).getCell(10).value).toBe('Sin motivo');
+      expect(ws?.getRow(7).getCell(1).value).toBe('TOTALES');
+      expect(ws?.getRow(7).getCell(9).value).toBeCloseTo(101840.58, 2);
+    });
+
+    it('exportarReporteErroresConciliacion debería incluir NO_ENCONTRADO, AMBIGUO, motivo inválido y errores de lectura', async () => {
+      const items: any[] = [
+        {
+          idTemporal: '1',
+          filaOrigen: 2,
+          estado: 'MATCH_EXACTO',
+          socio: '100/0',
+          paciente: 'OK, JUAN',
+          fecha: '2026-09-10',
+          codigo: '420101',
+          debitado: 1000,
+          motivoOriginal: '1.4',
+          motivoHomologado: 'Débito sin motivo'
+        },
+        {
+          idTemporal: '2',
+          filaOrigen: 3,
+          estado: 'NO_ENCONTRADO',
+          socio: '200/0',
+          paciente: 'PENDIENTE, ANA',
+          plan: 'PLAN 210',
+          fecha: '2026-09-11',
+          codigo: '420102',
+          descripcionArchivo: 'PRACTICA X',
+          cantidad: 2,
+          debitado: 2500,
+          motivoOriginal: '1.4',
+          motivoNoMatch: 'Paciente / carnet no encontrado en esta factura'
+        },
+        {
+          idTemporal: '3',
+          filaOrigen: 4,
+          estado: 'MATCH_EXACTO',
+          socio: '300/0',
+          paciente: 'INVALIDO, LUIS',
+          fecha: '2026-09-12',
+          codigo: '420103',
+          debitado: 1500,
+          motivoOriginal: '99.9',
+          motivoCodigoInvalido: true,
+          motivoErrorDetalle: "Código de motivo de débito inválido: '99.9'"
+        }
+      ];
+
+      await service.exportarReporteErroresConciliacion(
+        items,
+        {
+          filtroLabel: 'Errores y pendientes',
+          nombreArchivoOrigen: '443 31-1937.xlsx',
+          nombreCobertura: 'OSDE',
+          facturaDetectada: 'FAC A 0031-00001937',
+          erroresFilas: ['Fila 5: Fecha inválida: \'xx\'']
+        },
+        'Reporte_Errores_test.xlsx'
+      );
+
+      expect(saveAs).toHaveBeenCalledTimes(1);
+      const [blob, filename] = saveAs.mock.calls[0];
+      expect(filename).toBe('Reporte_Errores_test.xlsx');
+
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(await blob.arrayBuffer());
+      const ws = wb.getWorksheet('Reporte de Errores');
+      expect(ws).toBeTruthy();
+      expect(ws?.getRow(4).getCell(1).value).toBe('Fila Archivo');
+      expect(ws?.getRow(5).getCell(1).value).toBe(3);
+      expect(ws?.getRow(5).getCell(2).value).toContain('Sin emparejar');
+      expect(ws?.getRow(5).getCell(6).value).toBe('PLAN 210');
+      expect(ws?.getRow(6).getCell(1).value).toBe(4);
+      expect(ws?.getRow(6).getCell(2).value).toContain('99.9');
+      expect(ws?.getRow(7).getCell(1).value).toBeNull();
+
+      const wsLog = wb.getWorksheet('Errores de Lectura');
+      expect(wsLog).toBeTruthy();
+      expect(wsLog?.getRow(2).getCell(2).value).toContain('Fila 5');
     });
   });
 });

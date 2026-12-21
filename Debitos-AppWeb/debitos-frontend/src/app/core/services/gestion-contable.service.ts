@@ -7,6 +7,7 @@ import {
   GuardarAliasRequest,
   FacturaPeriodoDTO,
   CorregirPeriodoRequest,
+  FacturaCambiosPeriodoDTO,
   PrestacionConsideracionDTO,
   CambiarEstadoPrestacionRequest,
   FacturaAnuladaDTO,
@@ -72,6 +73,28 @@ export class GestionContableService {
   listarFacturasPeriodoCorregido(page: number = 0, size: number = 20): Observable<PageResponse<FacturaPeriodoDTO>> {
     const params = this.buildPageParams(page, size);
     return this.http.get<PageResponse<FacturaPeriodoDTO>>(`${this.apiUrl}/periodos`, { params });
+  }
+
+  listarCambiosPeriodo(
+    origen?: string,
+    tipo?: string,
+    filtro?: string,
+    page: number = 0,
+    size: number = 20,
+    sortBy?: string,
+    sortDir?: string
+  ): Observable<PageResponse<FacturaCambiosPeriodoDTO>> {
+    let params = this.buildPageParams(page, size, sortBy, sortDir);
+    if (origen && origen.trim().length > 0 && origen !== 'TODOS') {
+      params = params.set('origen', origen.trim());
+    }
+    if (tipo && tipo.trim().length > 0 && tipo !== 'TODOS') {
+      params = params.set('tipo', tipo.trim());
+    }
+    if (filtro && filtro.trim().length > 0) {
+      params = params.set('filtro', filtro.trim());
+    }
+    return this.http.get<PageResponse<FacturaCambiosPeriodoDTO>>(`${this.apiUrl}/periodos/cambios`, { params });
   }
 
   guardarPeriodoCorregido(req: CorregirPeriodoRequest): Observable<FacturaPeriodoDTO> {

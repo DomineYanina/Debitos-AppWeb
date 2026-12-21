@@ -43,7 +43,8 @@ public class GestionDataSourceConfig {
         config.setPassword(password);
         config.setDriverClassName(driverClassName);
         config.setMaximumPoolSize(5);
-        config.setMinimumIdle(1);
+        // 0: evita bloquear el arranque de Spring Boot intentando conectar a Gestión si está lento o inaccesible
+        config.setMinimumIdle(0);
         config.setConnectionTimeout(15000);
         config.setIdleTimeout(300000);
         config.setMaxLifetime(1200000);

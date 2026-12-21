@@ -48,7 +48,10 @@ export class NotificacionService {
       (this.authService.isAdmin ? this.authService.isAdmin() : false) ||
       (this.authService.hasRole ? this.authService.hasRole('OPERADOR_CONTADURIA') : false) ||
       (this.authService.obtenerRol ? this.authService.obtenerRol() === 'OPERADOR_CONTADURIA' : false) ||
-      (this.authService.obtenerRolReal ? this.authService.obtenerRolReal() === 'OPERADOR_CONTADURIA' : false)
+      (this.authService.obtenerRolReal ? this.authService.obtenerRolReal() === 'OPERADOR_CONTADURIA' : false) ||
+      (this.authService.hasRole ? this.authService.hasRole('OPERADOR') : false) ||
+      (this.authService.obtenerRol ? this.authService.obtenerRol() === 'OPERADOR' : false) ||
+      (this.authService.obtenerRolReal ? this.authService.obtenerRolReal() === 'OPERADOR' : false)
     );
   }
 
@@ -192,6 +195,39 @@ export class NotificacionService {
 
   public rechazarSolicitudAnulacion(datos: { idNotificacion?: number | null; tipoDoc?: string; letraDoc?: string; puntoVenta?: number; numero?: number; motivoRechazo?: string }): Observable<any> {
     return this.http.post(`${this.apiUrl}/rechazar-solicitud-anulacion`, {
+      usuario: this.authService.obtenerUsuario(),
+      idNotificacion: datos.idNotificacion,
+      tipoDoc: datos.tipoDoc,
+      letraDoc: datos.letraDoc,
+      puntoVenta: datos.puntoVenta,
+      numero: datos.numero,
+      motivoRechazo: datos.motivoRechazo || ''
+    });
+  }
+
+  public solicitarReversionAnulacion(documento: { tipoDoc: string; letraDoc: string; puntoVenta: number; numero: number }, motivo: string): Observable<any> {
+    return this.http.post(`${this.apiUrl}/solicitar-reversion-anulacion`, {
+      usuario: this.authService.obtenerUsuario(),
+      tipoDoc: documento.tipoDoc,
+      letraDoc: documento.letraDoc,
+      puntoVenta: documento.puntoVenta,
+      numero: documento.numero,
+      motivo: motivo || ''
+    });
+  }
+
+  public cancelarSolicitudReversionAnulacion(documento: { tipoDoc: string; letraDoc: string; puntoVenta: number; numero: number }): Observable<any> {
+    return this.http.post(`${this.apiUrl}/cancelar-solicitud-reversion`, {
+      usuario: this.authService.obtenerUsuario(),
+      tipoDoc: documento.tipoDoc,
+      letraDoc: documento.letraDoc,
+      puntoVenta: documento.puntoVenta,
+      numero: documento.numero
+    });
+  }
+
+  public rechazarSolicitudReversionAnulacion(datos: { idNotificacion?: number | null; tipoDoc?: string; letraDoc?: string; puntoVenta?: number; numero?: number; motivoRechazo?: string }): Observable<any> {
+    return this.http.post(`${this.apiUrl}/rechazar-solicitud-reversion`, {
       usuario: this.authService.obtenerUsuario(),
       idNotificacion: datos.idNotificacion,
       tipoDoc: datos.tipoDoc,

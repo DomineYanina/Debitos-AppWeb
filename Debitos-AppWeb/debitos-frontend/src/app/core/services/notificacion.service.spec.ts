@@ -263,4 +263,73 @@ describe('NotificacionService', () => {
     });
     req.flush({ mensaje: 'ok' });
   });
+
+  it('tieneAccesoNotificaciones debería retornar true para rol OPERADOR', () => {
+    const reqInit = httpMock.expectOne(r => r.url === recientesUrl);
+    reqInit.flush([]);
+
+    authServiceMock.esAdminReal.mockReturnValue(false);
+    authServiceMock.isAdmin.mockReturnValue(false);
+    authServiceMock.obtenerRol = vi.fn().mockReturnValue('OPERADOR');
+    authServiceMock.obtenerRolReal = vi.fn().mockReturnValue('OPERADOR');
+
+    expect(service.tieneAccesoNotificaciones()).toBe(true);
+  });
+
+  it('solicitarReversionAnulacion, cancelarSolicitudReversionAnulacion y rechazarSolicitudReversionAnulacion deberían enviar POST correctamente', () => {
+    const reqInit = httpMock.expectOne(r => r.url === recientesUrl);
+    reqInit.flush([]);
+
+    service.solicitarReversionAnulacion({
+      tipoDoc: 'FC',
+      letraDoc: 'A',
+      puntoVenta: 30,
+      numero: 2153
+    }, 'Anulación cargada por error').subscribe();
+
+    const reqSol = httpMock.expectOne(`${environment.apiUrl}/api/notificaciones/solicitar-reversion-anulacion`);
+    expect(reqSol.request.method).toBe('POST');
+    expect(reqSol.request.body).toEqual({
+      usuario: 'admin',
+      tipoDoc: 'FC',
+      letraDoc: 'A',
+      puntoVenta: 30,
+      numero: 2153,
+      motivo: 'Anulación cargada por error'
+    });
+    reqSol.flush({ mensaje: 'ok' });
+
+    service.cancelarSolicitudReversionAnulacion({
+      tipoDoc: 'FC',
+      letraDoc: 'A',
+      puntoVenta: 30,
+      numero: 2153
+    }).subscribe();
+
+    const reqCan = httpMock.expectOne(`${environment.apiUrl}/api/notificaciones/cancelar-solicitud-reversion`);
+    expect(reqCan.request.method).toBe('POST');
+    reqCan.flush({ mensaje: 'ok' });
+
+    service.rechazarSolicitudReversionAnulacion({
+      idNotificacion: 77,
+      tipoDoc: 'FC',
+      letraDoc: 'A',
+      puntoVenta: 30,
+      numero: 2153,
+      motivoRechazo: 'Confirmada en contabilidad'
+    }).subscribe();
+
+    const reqRech = httpMock.expectOne(`${environment.apiUrl}/api/notificaciones/rechazar-solicitud-reversion`);
+    expect(reqRech.request.method).toBe('POST');
+    expect(reqRech.request.body).toEqual({
+      usuario: 'admin',
+      idNotificacion: 77,
+      tipoDoc: 'FC',
+      letraDoc: 'A',
+      puntoVenta: 30,
+      numero: 2153,
+      motivoRechazo: 'Confirmada en contabilidad'
+    });
+    reqRech.flush({ mensaje: 'ok' });
+  });
 });

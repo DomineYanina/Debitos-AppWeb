@@ -35,6 +35,8 @@ public class CacheConfig {
     public static final String CACHE_TRAZABILIDAD = "directorio_trazabilidad";
     public static final String CACHE_BUCLES = "directorio_bucles";
     public static final String CACHE_CUENTA_CORRIENTE = "directorio_cuenta_corriente";
+    public static final String CACHE_EQUIVALENCIAS_CODIGOS = "equivalencias_codigos_prestacion";
+    public static final String CACHE_ADMIN_REPORTES_FILTROS = "admin_reportes_debitos_filtros";
 
     private CacheManager cacheManager;
 
@@ -58,7 +60,9 @@ public class CacheConfig {
                 CACHE_MEDICOS,
                 CACHE_TRAZABILIDAD,
                 CACHE_BUCLES,
-                CACHE_CUENTA_CORRIENTE
+                CACHE_CUENTA_CORRIENTE,
+                CACHE_EQUIVALENCIAS_CODIGOS,
+                CACHE_ADMIN_REPORTES_FILTROS
         );
         manager.setCaffeine(Caffeine.newBuilder()
                 .maximumSize(2000)
@@ -106,7 +110,8 @@ public class CacheConfig {
                     CACHE_MEDICOS,
                     CACHE_TRAZABILIDAD,
                     CACHE_BUCLES,
-                    CACHE_CUENTA_CORRIENTE)) {
+                    CACHE_CUENTA_CORRIENTE,
+                    CACHE_ADMIN_REPORTES_FILTROS)) {
                 var cache = cacheManager.getCache(cacheName);
                 if (cache != null) {
                     cache.clear();

@@ -24,6 +24,27 @@ public interface CabeceraRepository extends JpaRepository<Cabecera, Long> {
     List<Cabecera> findByTipoInAndLetraAndPtovtaAndNumero(@Param("tipos") Collection<String> tipos,
             @Param("letra") String letra, @Param("ptovta") Integer ptovta, @Param("numero") Integer numero);
 
+    @Query("SELECT c FROM Cabecera c WHERE TRIM(c.codigoCobertura) = TRIM(:codigoCobertura) AND c.tipo IN :tipos AND UPPER(c.letra) = UPPER(:letra) AND c.ptovta = :ptovta AND c.numero = :numero ORDER BY c.fecha DESC, c.id DESC")
+    List<Cabecera> findByCodigoCoberturaAndTipoInAndLetraAndPtovtaAndNumero(
+            @Param("codigoCobertura") String codigoCobertura,
+            @Param("tipos") Collection<String> tipos,
+            @Param("letra") String letra,
+            @Param("ptovta") Integer ptovta,
+            @Param("numero") Integer numero);
+
+    @Query("SELECT c FROM Cabecera c WHERE TRIM(c.codigoCobertura) = TRIM(:codigoCobertura) AND c.tipo IN :tipos AND c.ptovta = :ptovta AND c.numero = :numero ORDER BY c.fecha DESC, c.id DESC")
+    List<Cabecera> findByCodigoCoberturaAndTipoInAndPtovtaAndNumero(
+            @Param("codigoCobertura") String codigoCobertura,
+            @Param("tipos") Collection<String> tipos,
+            @Param("ptovta") Integer ptovta,
+            @Param("numero") Integer numero);
+
+    @Query("SELECT c FROM Cabecera c WHERE c.tipo IN :tipos AND c.ptovta = :ptovta AND c.numero = :numero ORDER BY c.fecha DESC, c.id DESC")
+    List<Cabecera> findByTipoInAndPtovtaAndNumero(
+            @Param("tipos") Collection<String> tipos,
+            @Param("ptovta") Integer ptovta,
+            @Param("numero") Integer numero);
+
     @Query("SELECT COUNT(c) > 0 FROM Cabecera c WHERE UPPER(c.tipo) = UPPER(:tipo) AND UPPER(c.letra) = UPPER(:letra) AND c.ptovta = :ptovta AND c.numero = :numero")
     boolean existsByTipoAndLetraAndPtovtaAndNumero(@Param("tipo") String tipo, @Param("letra") String letra,
             @Param("ptovta") Integer ptovta, @Param("numero") Integer numero);
@@ -35,6 +56,9 @@ public interface CabeceraRepository extends JpaRepository<Cabecera, Long> {
     @Query("SELECT c FROM Cabecera c WHERE UPPER(c.letra) = UPPER(:letra) AND c.ptovta = :ptovta AND c.numero = :numero ORDER BY c.fecha DESC, c.id DESC LIMIT 1")
     Optional<Cabecera> findByLetraAndPtovtaAndNumero(@Param("letra") String letra, @Param("ptovta") Integer ptovta,
             @Param("numero") Integer numero);
+
+    @Query("SELECT c FROM Cabecera c WHERE c.ptovta = :ptovta AND c.numero = :numero ORDER BY c.fecha DESC, c.id DESC LIMIT 1")
+    Optional<Cabecera> findByPtovtaAndNumero(@Param("ptovta") Integer ptovta, @Param("numero") Integer numero);
 
     @Query("SELECT c FROM Cabecera c WHERE UPPER(TRIM(c.comprobante)) = UPPER(TRIM(:comprobante)) ORDER BY c.id DESC")
     List<Cabecera> findByComprobanteIgnoreCase(@Param("comprobante") String comprobante);

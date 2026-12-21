@@ -256,6 +256,55 @@ class DirectorioServiceTest {
     }
 
     @Test
+    @DisplayName("obtenerPrestacionesPorMotivo mapea correctamente fecha_registro debito con OffsetDateTime y LocalDateTime")
+    void testObtenerPrestacionesPorMotivoMapeaFechaRegistroDebito() {
+        List<Object[]> rows = new ArrayList<>();
+        Object[] row = new Object[71];
+        row[0] = 10;
+        row[1] = "PEREZ JUAN";
+        row[2] = "998877";
+        row[3] = "PLAN 310";
+        row[4] = "HOSPITAL";
+        row[5] = "DR LOPEZ";
+        row[6] = java.sql.Date.valueOf(LocalDate.of(2026, 8, 5));
+        row[7] = "420101";
+        row[8] = "CONSULTA";
+        row[9] = "NC";
+        row[10] = "A";
+        row[11] = 30;
+        row[12] = 1655;
+        row[13] = java.sql.Date.valueOf(LocalDate.of(2026, 8, 20));
+        row[14] = "Falta de autorización";
+        row[15] = "Observaciones débito";
+        row[16] = new BigDecimal("3500.00");
+        row[17] = true;
+        row[18] = "OPERADOR_TEST";
+        row[19] = "Refacturable";
+        row[20] = new BigDecimal("3500.00");
+        row[21] = "ENGLOBANTE_TEST";
+        row[22] = "USER_AUDITOR";
+        row[23] = "Comentarios refactura";
+        row[24] = java.time.OffsetDateTime.of(2026, 9, 21, 14, 30, 0, 0, java.time.ZoneOffset.ofHours(-3));
+        row[25] = "NC";
+        row[26] = "A";
+        row[27] = 30;
+        row[28] = 1655;
+
+        rows.add(row);
+        when(mockQuery.getResultList()).thenReturn(rows);
+
+        List<DirectorioPrestacionDetalleDTO> prestaciones = directorioService.obtenerPrestacionesPorMotivo(
+                "Falta de autorización", "OSDE", null, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 31));
+
+        assertNotNull(prestaciones);
+        assertEquals(1, prestaciones.size());
+        DirectorioPrestacionDetalleDTO p = prestaciones.get(0);
+        assertEquals(LocalDate.of(2026, 9, 21), p.getFechaRegistroDebito());
+        assertEquals("USER_AUDITOR", p.getUsuarioAuditor());
+        assertEquals("NC", p.getNcTipo());
+    }
+
+    @Test
     @DisplayName("obtenerGruposFacturasPaginado retorna PaginatedResponseDTO con totalElements y paginación")
     void testObtenerGruposFacturasPaginado() {
         when(mockQuery.getSingleResult()).thenReturn(100L);

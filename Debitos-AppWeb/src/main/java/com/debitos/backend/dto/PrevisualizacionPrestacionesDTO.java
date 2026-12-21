@@ -12,6 +12,7 @@ public class PrevisualizacionPrestacionesDTO {
     private long totalInternados;
     private long conFacturaEnCabecera;
     private long sinFacturaEnCabecera;
+    private long totalReimputaciones;
     private BigDecimal sumaTotalNeto = BigDecimal.ZERO;
     private BigDecimal sumaIva = BigDecimal.ZERO;
     private BigDecimal sumaTotal = BigDecimal.ZERO;
@@ -66,6 +67,14 @@ public class PrevisualizacionPrestacionesDTO {
 
     public void setSinFacturaEnCabecera(long sinFacturaEnCabecera) {
         this.sinFacturaEnCabecera = sinFacturaEnCabecera;
+    }
+
+    public long getTotalReimputaciones() {
+        return totalReimputaciones;
+    }
+
+    public void setTotalReimputaciones(long totalReimputaciones) {
+        this.totalReimputaciones = totalReimputaciones;
     }
 
     public BigDecimal getSumaTotalNeto() {

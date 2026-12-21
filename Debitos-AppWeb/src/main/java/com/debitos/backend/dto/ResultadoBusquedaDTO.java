@@ -11,6 +11,14 @@ public class ResultadoBusquedaDTO {
     private List<FilaHistorialDTO> historialComprobantes;
     private List<DocumentoAsociadoDTO> facturasAsociadas;
 
+    private Long idCabecera;
+    private String tipoDocumento;
+    private String letraDocumento;
+    private Integer puntoVentaDocumento;
+    private Integer numeroDocumento;
+    private String codigoCobertura;
+    private String cobertura;
+
     public ResultadoBusquedaDTO() {}
 
     public ResultadoBusquedaDTO(String tipoVista, List<PrestacionAuditoriaDTO> prestaciones, List<FilaAjusteIvaResumenDTO> resumenAjusteIva) {
@@ -64,4 +72,25 @@ public class ResultadoBusquedaDTO {
 
     public List<DocumentoAsociadoDTO> getFacturasAsociadas() { return facturasAsociadas; }
     public void setFacturasAsociadas(List<DocumentoAsociadoDTO> facturasAsociadas) { this.facturasAsociadas = facturasAsociadas; }
+
+    public Long getIdCabecera() { return idCabecera; }
+    public void setIdCabecera(Long idCabecera) { this.idCabecera = idCabecera; }
+
+    public String getTipoDocumento() { return tipoDocumento; }
+    public void setTipoDocumento(String tipoDocumento) { this.tipoDocumento = tipoDocumento; }
+
+    public String getLetraDocumento() { return letraDocumento; }
+    public void setLetraDocumento(String letraDocumento) { this.letraDocumento = letraDocumento; }
+
+    public Integer getPuntoVentaDocumento() { return puntoVentaDocumento; }
+    public void setPuntoVentaDocumento(Integer puntoVentaDocumento) { this.puntoVentaDocumento = puntoVentaDocumento; }
+
+    public Integer getNumeroDocumento() { return numeroDocumento; }
+    public void setNumeroDocumento(Integer numeroDocumento) { this.numeroDocumento = numeroDocumento; }
+
+    public String getCodigoCobertura() { return codigoCobertura; }
+    public void setCodigoCobertura(String codigoCobertura) { this.codigoCobertura = codigoCobertura; }
+
+    public String getCobertura() { return cobertura; }
+    public void setCobertura(String cobertura) { this.cobertura = cobertura; }
 }

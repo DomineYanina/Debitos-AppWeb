@@ -391,4 +391,56 @@ describe('NavbarComponent', () => {
       }
     });
   });
+
+  it('debería mostrar la campana de notificaciones para el rol OPERADOR', () => {
+    component.esAdminReal = false;
+    component.rolActual = 'OPERADOR';
+    fixture.detectChanges();
+
+    const bell = fixture.nativeElement.querySelector('.notification-wrapper');
+    expect(bell).toBeTruthy();
+  });
+
+  it('debería redirigir a gestion-contable con abrirModalDetalle cuando la notificación es SOLICITUD_REVERSION_ANULACION', () => {
+    const navigateSpy = vi.spyOn(router, 'navigate');
+    const notif: any = {
+      id: 88,
+      tipoNotificacion: 'SOLICITUD_REVERSION_ANULACION',
+      tipoDoc: 'NCE',
+      letra: 'A',
+      puntoVenta: 30,
+      numero: 1100
+    };
+
+    component.abrirComprobante(notif);
+
+    expect(notificacionServiceSpy.marcarComoLeida).toHaveBeenCalledWith(88);
+    expect(navigateSpy).toHaveBeenCalledWith(['/gestion-contable'], {
+      queryParams: {
+        subSolapa: 'anuladas',
+        tipo: 'NCE',
+        letra: 'A',
+        ptoVta: 30,
+        numero: 1100,
+        abrirModalDetalle: 'true'
+      }
+    });
+    expect(component.obtenerEtiquetaBadge(notif)).toBe('REVERSIÓN');
+    expect(component.obtenerTextoAccionNotificacion(notif)).toBe('Evaluar Reversión ➔');
+  });
+
+  it('debería etiquetar correctamente las notificaciones de aprobación y rechazo de reversión', () => {
+    expect(component.obtenerEtiquetaBadge({ tipoNotificacion: 'SOLICITUD_REVERSION_APROBADA' } as any)).toBe('APROBADA');
+    expect(component.obtenerEtiquetaBadge({ tipoNotificacion: 'SOLICITUD_REVERSION_RECHAZADA' } as any)).toBe('RECHAZADA');
+  });
+
+  it('debería mostrar el botón de exportar códigos de motivos solo cuando el rol activo es OPERADOR', () => {
+    rolActualSub.next('ADMIN');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.btn-navbar-codigos')).toBeNull();
+
+    rolActualSub.next('OPERADOR');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.btn-navbar-codigos')).toBeTruthy();
+  });
 });

@@ -202,4 +202,80 @@ public class AuditoriaController {
         CambioEstadoResponse response = auditoriaService.cambiarEstadoGrupo(idGrupo, nuevoEstado, forzarCierre);
         return ResponseEntity.ok(response);
     }
+
+    @Autowired
+    private com.debitos.backend.service.importacion.ConciliacionDebitosService conciliacionDebitosService;
+
+    @Autowired
+    private com.debitos.backend.repository.MotivoEquivalenciaCoberturaRepository motivoEquivalenciaCoberturaRepository;
+
+    @Autowired(required = false)
+    private com.debitos.backend.service.EquivalenciaCodigoPrestacionService equivalenciaCodigoPrestacionService;
+
+    @Autowired(required = false)
+    private com.debitos.backend.service.importacion.PlantillaDebitosExcelService plantillaDebitosExcelService;
+
+    @GetMapping("/plantilla-debitos")
+    @PreAuthorize("hasAnyRole('OPERADOR', 'ADMIN', 'GERENTE_DEBITOS')")
+    public ResponseEntity<byte[]> descargarPlantillaDebitos() throws java.io.IOException {
+        com.debitos.backend.service.importacion.PlantillaDebitosExcelService svc =
+                plantillaDebitosExcelService != null
+                        ? plantillaDebitosExcelService
+                        : new com.debitos.backend.service.importacion.PlantillaDebitosExcelService();
+        byte[] bytes = svc.generarPlantillaXlsx();
+        return ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"plantilla_debitos_unificada.xlsx\"")
+                .contentType(org.springframework.http.MediaType.parseMediaType(
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .contentLength(bytes.length)
+                .body(bytes);
+    }
+
+    @PostMapping(value = "/importar-archivo-debitos", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('OPERADOR', 'ADMIN', 'GERENTE_DEBITOS')")
+    public ResponseEntity<com.debitos.backend.dto.importacion.ResumenConciliacionDebitosDTO> importarArchivoDebitos(
+            @RequestParam("archivo") org.springframework.web.multipart.MultipartFile archivo,
+            @RequestParam(value = "idCabecera", required = false) Long idCabecera) throws Exception {
+        com.debitos.backend.dto.importacion.ResumenConciliacionDebitosDTO resumen = conciliacionDebitosService.procesarArchivo(archivo, idCabecera);
+        return ResponseEntity.ok(resumen);
+    }
+
+    @PostMapping("/homologar-motivo")
+    @PreAuthorize("hasAnyRole('OPERADOR', 'ADMIN', 'GERENTE_DEBITOS')")
+    public ResponseEntity<Map<String, String>> homologarMotivo(
+            @RequestBody Map<String, String> payload,
+            org.springframework.security.core.Authentication auth) {
+        String codigoCobertura = payload.get("codigoCobertura");
+        String textoOriginal = payload.get("textoOriginal");
+        String motivoHomologado = payload.get("motivoHomologado");
+        if (codigoCobertura != null && textoOriginal != null && motivoHomologado != null) {
+            String textoOriginalLimpio = textoOriginal.trim();
+            if (com.debitos.backend.service.importacion.ConciliacionDebitosService.esReferenciaMotivoAnterior(textoOriginalLimpio)) {
+                throw new IllegalArgumentException(
+                    "No se puede registrar una equivalencia fija para un motivo referencial al débito anterior ('" + textoOriginalLimpio + "')."
+                );
+            }
+            String usuario = auth != null ? auth.getName() : "OPERADOR";
+            com.debitos.backend.model.MotivoEquivalenciaCobertura eq = motivoEquivalenciaCoberturaRepository
+                .findByCodigoCoberturaAndTextoOriginalCobertura(codigoCobertura, textoOriginalLimpio)
+                .orElse(new com.debitos.backend.model.MotivoEquivalenciaCobertura(codigoCobertura, textoOriginalLimpio, motivoHomologado, usuario));
+            eq.setMotivoHomologado(motivoHomologado);
+            eq.setUsuario(usuario);
+            motivoEquivalenciaCoberturaRepository.save(eq);
+        }
+        return ResponseEntity.ok(Map.of("mensaje", "Equivalencia de motivo registrada exitosamente"));
+    }
+
+    @PostMapping("/homologar-codigo")
+    @PreAuthorize("hasAnyRole('OPERADOR', 'ADMIN', 'GERENTE_DEBITOS')")
+    public ResponseEntity<com.debitos.backend.dto.EquivalenciaCodigoPrestacionDTO> homologarCodigo(
+            @RequestBody com.debitos.backend.dto.EquivalenciaCodigoRequest request,
+            org.springframework.security.core.Authentication auth) {
+        if (equivalenciaCodigoPrestacionService == null) {
+            throw new IllegalStateException("El servicio de equivalencias de códigos no está disponible.");
+        }
+        String usuario = auth != null ? auth.getName() : "OPERADOR";
+        return ResponseEntity.ok(equivalenciaCodigoPrestacionService.guardarManual(request, usuario));
+    }
 }

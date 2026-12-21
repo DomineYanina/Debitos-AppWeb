@@ -69,6 +69,11 @@ describe('HelpDrawerComponent', () => {
     drawerComponent.toggleGroup('historial');
     expect(drawerComponent.isGroupOpen('historial')).toBe(true);
 
+    drawerComponent.toggleGroup('importacion');
+    expect(drawerComponent.isGroupOpen('importacion')).toBe(true);
+    drawerComponent.toggleQuestion('importacion-q1');
+    expect(drawerComponent.isQuestionOpen('importacion-q1')).toBe(true);
+
     drawerComponent.toggleQuestion('busqueda-q3');
     expect(drawerComponent.isQuestionOpen('busqueda-q3')).toBe(true);
     drawerComponent.toggleQuestion('busqueda-q3');

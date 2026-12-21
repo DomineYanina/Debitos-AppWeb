@@ -64,6 +64,9 @@ public class AmbLiquidado {
     @Column(name = "centrocosto")
     private String centrocosto;
 
+    @Column(name = "fecha_ingreso")
+    private LocalDate fechaIngreso;
+
     @Column(name = "fecha_egreso")
     private LocalDate fechaEgreso;
 
@@ -312,6 +315,14 @@ public class AmbLiquidado {
 
     public void setCentrocosto(String centrocosto) {
         this.centrocosto = centrocosto;
+    }
+
+    public LocalDate getFechaIngreso() {
+        return fechaIngreso;
+    }
+
+    public void setFechaIngreso(LocalDate fechaIngreso) {
+        this.fechaIngreso = fechaIngreso;
     }
 
     public LocalDate getFechaEgreso() {

@@ -675,7 +675,8 @@ public class SincronizacionCtaCteService {
             Map<String, DatosComprobantePadre> mapaComprobantesAsociados = new HashMap<>();
 
             int omitidos = 0;
-            List<Object[]> periodosAActualizar = new ArrayList<>();
+            String usuarioEfectivo = (usuario != null && !usuario.isBlank()) ? usuario.trim() : "SISTEMA_AUTO";
+            Map<String, PeriodoFacturaAActualizar> periodosFacturasAActualizar = new LinkedHashMap<>();
             List<Object[]> vinculosAActualizar = new ArrayList<>();
             List<Object[]> vinculosRecibosAActualizar = new ArrayList<>();
             List<Object[]> recibosPreliminaresAEliminar = new ArrayList<>();
@@ -698,11 +699,15 @@ public class SincronizacionCtaCteService {
                 String clave = armarClave(tipo, letra, ptovta, numero, asociadogrupo, idAsignacion);
                 if (yaExisteEnDebitos(existentesEnDebitos, tipo, letra, ptovta, numero, asociadogrupo, idAsignacion)) {
                     omitidos++;
-                    Date sqlPeriodo = (Date) f.get("periodo");
-                    if (sqlPeriodo != null) {
-                        periodosAActualizar.add(new Object[] {
-                                sqlPeriodo.toLocalDate(), sqlPeriodo.toLocalDate(), tipo.toUpperCase(), letra.toUpperCase(), ptovta, numero
-                        });
+                    if (Cabecera.esFacturaContable(tipo)) {
+                        LocalDate periodoGestion = toLocalDate(f.get("periodo"));
+                        if (periodoGestion != null) {
+                            String tipoNorm = tipo.trim().toUpperCase();
+                            String letraNorm = !letra.trim().isEmpty() ? letra.trim().toUpperCase() : "X";
+                            String keyFactura = armarClave(tipoNorm, letraNorm, ptovta, numero);
+                            periodosFacturasAActualizar.put(keyFactura,
+                                    new PeriodoFacturaAActualizar(periodoGestion, tipoNorm, letraNorm, ptovta, numero));
+                        }
                     }
                     if (!Cabecera.esFactura(tipo)) {
                         String tipoAsoc = trimOrNull(f.get("tipo_asoc"));
@@ -814,6 +819,7 @@ public class SincronizacionCtaCteService {
 
             // Transacción 1: Persistencia atómica e independiente de nuevas cabeceras y vínculos de la tanda
             final int[] contadorAsociados = new int[] { 0 };
+            final int[] contadorPeriodos = new int[] { 0 };
             txTemplate.executeWithoutResult(status -> {
                 // Eliminar preliminares huérfanos sin imputar
                 if (!recibosPreliminaresAEliminar.isEmpty()) {
@@ -830,24 +836,9 @@ public class SincronizacionCtaCteService {
                     }
                 }
 
-                // Actualizar 'periodo' en cabecera para comprobantes que ya existían pero difieren de Gestión
-                if (!periodosAActualizar.isEmpty()) {
-                    int[] actualizados = debitosJdbcTemplate.batchUpdate("""
-                        UPDATE cabecera
-                        SET periodo = ?
-                        WHERE (periodo IS NULL OR periodo <> ?)
-                          AND UPPER(TRIM(tipo)) = ?
-                          AND UPPER(TRIM(letra)) = ?
-                          AND ptovta = ?
-                          AND numero = ?
-                    """, periodosAActualizar);
-                    int totalPeriodosCompletados = 0;
-                    for (int count : actualizados) {
-                        if (count > 0) totalPeriodosCompletados += count;
-                    }
-                    if (totalPeriodosCompletados > 0) {
-                        log.info("Sincronización: se corrigió el período contable en {} comprobantes existentes.", totalPeriodosCompletados);
-                    }
+                // Actualizar 'periodo' en cabecera exclusivamente para facturas existentes que difieren de Gestión y registrar historial
+                if (!periodosFacturasAActualizar.isEmpty()) {
+                    contadorPeriodos[0] = actualizarYAuditarPeriodosFacturas(periodosFacturasAActualizar, anio, usuarioEfectivo);
                 }
 
                 // Actualizar 'comprobante_asociado' en cabecera para comprobantes existentes que difieren de Gestión
@@ -1046,6 +1037,7 @@ public class SincronizacionCtaCteService {
             });
 
             resumen.setNuevosInsertados(nuevasCabeceras.size());
+            resumen.setPeriodosActualizados(contadorPeriodos[0]);
             resumen.setAsociadosActualizados(contadorAsociados[0]);
 
             // 5. Fase 3: Escaneo y Reconciliación Retrospectiva de huérfanos en todo el histórico de cabecera
@@ -1062,9 +1054,10 @@ public class SincronizacionCtaCteService {
             resumen.setExito(true);
             resumen.setDuracionMs(System.currentTimeMillis() - inicioMs);
             resumen.setMensaje(String.format(
-                    "Sincronización completada con éxito. %d comprobantes nuevos insertados, %d ya existentes omitidos, %d vínculos resueltos en la tanda, %d comprobantes huérfanos históricos reconciliados.",
+                    "Sincronización completada con éxito. %d comprobantes nuevos insertados, %d ya existentes omitidos (%d períodos de facturas actualizados), %d vínculos resueltos en la tanda, %d comprobantes huérfanos históricos reconciliados.",
                     resumen.getNuevosInsertados(), resumen.getExistentesOmitidos(),
-                    resumen.getAsociadosActualizados(), resumen.getHuerfanosReconciliados()));
+                    resumen.getPeriodosActualizados(), resumen.getAsociadosActualizados(),
+                    resumen.getHuerfanosReconciliados()));
 
             // 6. Registrar auditoría (en transacción propia aislada)
             try {
@@ -1575,7 +1568,7 @@ public class SincronizacionCtaCteService {
             // Nivel 6: Detección y persistencia automática de comprobantes anulados (NC <-> ND con montos idénticos)
             int autoAnuladosNcNd = debitosJdbcTemplate.update("""
                 INSERT INTO facturas_anuladas_manual (id_cabecera, id_cabecera_anulador, anulada, fecha_anulacion, usuario)
-                SELECT 
+                SELECT DISTINCT ON (c_nc.id)
                     c_nc.id AS id_cabecera,
                     c_nd.id AS id_cabecera_anulador,
                     TRUE AS anulada,
@@ -1596,11 +1589,13 @@ public class SincronizacionCtaCteService {
                   AND NOT EXISTS (
                       SELECT 1 FROM facturas_anuladas_manual fam WHERE fam.id_cabecera = c_nc.id
                   )
+                ORDER BY c_nc.id, c_nd.id DESC
+                ON CONFLICT (id_cabecera) DO NOTHING
             """);
 
             int autoAnuladosNdNc = debitosJdbcTemplate.update("""
                 INSERT INTO facturas_anuladas_manual (id_cabecera, id_cabecera_anulador, anulada, fecha_anulacion, usuario)
-                SELECT 
+                SELECT DISTINCT ON (c_nc.id)
                     c_nc.id AS id_cabecera,
                     c_nd.id AS id_cabecera_anulador,
                     TRUE AS anulada,
@@ -1621,6 +1616,8 @@ public class SincronizacionCtaCteService {
                   AND NOT EXISTS (
                       SELECT 1 FROM facturas_anuladas_manual fam WHERE fam.id_cabecera = c_nc.id
                   )
+                ORDER BY c_nc.id, c_nd.id DESC
+                ON CONFLICT (id_cabecera) DO NOTHING
             """);
 
             int totalAutoAnulados = autoAnuladosNcNd + autoAnuladosNdNc;
@@ -1692,6 +1689,138 @@ public class SincronizacionCtaCteService {
         String s = obj.toString().trim();
         return s.isEmpty() ? null : s;
     }
+
+    private int actualizarYAuditarPeriodosFacturas(
+            Map<String, PeriodoFacturaAActualizar> candidatos,
+            int anio,
+            String usuarioEfectivo) {
+        if (candidatos == null || candidatos.isEmpty()) {
+            return 0;
+        }
+
+        String sqlExistentes;
+        Object[] params;
+        if (anio > 2000) {
+            sqlExistentes = """
+                SELECT id, UPPER(TRIM(tipo)), COALESCE(NULLIF(UPPER(TRIM(letra)), ''), 'X'),
+                       COALESCE(ptovta, 0), numero, periodo
+                FROM cabecera
+                WHERE UPPER(TRIM(tipo)) IN ('FAC', 'FC', 'FCE', 'FR', 'FCA', 'FCB')
+                  AND EXTRACT(YEAR FROM COALESCE(periodo, fecha)) BETWEEN ? - 1 AND ? + 1
+                  AND numero IS NOT NULL
+            """;
+            params = new Object[] { anio, anio };
+        } else {
+            sqlExistentes = """
+                SELECT id, UPPER(TRIM(tipo)), COALESCE(NULLIF(UPPER(TRIM(letra)), ''), 'X'),
+                       COALESCE(ptovta, 0), numero, periodo
+                FROM cabecera
+                WHERE UPPER(TRIM(tipo)) IN ('FAC', 'FC', 'FCE', 'FR', 'FCA', 'FCB')
+                  AND numero IS NOT NULL
+            """;
+            params = new Object[] {};
+        }
+
+        Map<String, List<FacturaPeriodoExistente>> existentesPorClave = new HashMap<>();
+        debitosJdbcTemplate.query(sqlExistentes, rs -> {
+            long id = rs.getLong(1);
+            String tipo = rs.getString(2);
+            String letra = rs.getString(3);
+            int ptovta = rs.getInt(4);
+            int numero = rs.getInt(5);
+            LocalDate periodoActual = toLocalDate(rs.getObject(6));
+            String clave = armarClave(tipo, letra, ptovta, numero);
+            existentesPorClave.computeIfAbsent(clave, k -> new ArrayList<>())
+                    .add(new FacturaPeriodoExistente(id, periodoActual));
+        }, params);
+
+        List<Object[]> updatesCabecera = new ArrayList<>();
+        List<CambioPeriodoSyncAudit> cambiosAudit = new ArrayList<>();
+
+        for (Map.Entry<String, PeriodoFacturaAActualizar> entry : candidatos.entrySet()) {
+            List<FacturaPeriodoExistente> filasDebitos = existentesPorClave.get(entry.getKey());
+            if (filasDebitos == null || filasDebitos.isEmpty()) {
+                continue;
+            }
+            PeriodoFacturaAActualizar cand = entry.getValue();
+            for (FacturaPeriodoExistente row : filasDebitos) {
+                if (!Objects.equals(row.periodo(), cand.periodoNuevo())) {
+                    updatesCabecera.add(new Object[] { Date.valueOf(cand.periodoNuevo()), row.id() });
+                    String refDoc = String.format("%s %s %04d-%08d (ID: %d)",
+                            cand.tipo(), cand.letra(), cand.ptovta(), cand.numero(), row.id());
+                    String valAnterior = row.periodo() != null ? row.periodo().toString() : "SIN_PERIODO";
+                    cambiosAudit.add(new CambioPeriodoSyncAudit(row.id(), refDoc, valAnterior, cand.periodoNuevo().toString()));
+                }
+            }
+        }
+
+        if (updatesCabecera.isEmpty()) {
+            return 0;
+        }
+
+        debitosJdbcTemplate.batchUpdate("UPDATE cabecera SET periodo = ? WHERE id = ?", updatesCabecera);
+
+        Integer idTipoOperacion = obtenerOInsertarTipoOperacionPeriodoSync();
+        if (idTipoOperacion != null) {
+            List<Object[]> historialParams = new ArrayList<>(cambiosAudit.size());
+            for (CambioPeriodoSyncAudit c : cambiosAudit) {
+                historialParams.add(new Object[] {
+                        idTipoOperacion, c.idCabecera(), c.referencia(), c.valorAnterior(), c.valorNuevo(), usuarioEfectivo
+                });
+            }
+            debitosJdbcTemplate.batchUpdate("""
+                INSERT INTO historial_ajustes_contabilidad
+                (id_tipo_operacion, id_cabecera, referencia, valor_anterior, valor_nuevo, usuario, fecha_hora)
+                VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+            """, historialParams);
+        }
+
+        log.info("Sincronización: se actualizó y auditó el período contable en {} facturas existentes.", updatesCabecera.size());
+        return updatesCabecera.size();
+    }
+
+    private Integer obtenerOInsertarTipoOperacionPeriodoSync() {
+        List<Integer> ids = debitosJdbcTemplate.queryForList(
+                "SELECT id FROM tipo_operacion WHERE codigo = 'PERIODO_SINCRONIZACION'", Integer.class);
+        if (!ids.isEmpty()) {
+            return ids.get(0);
+        }
+        try {
+            debitosJdbcTemplate.update(
+                    "INSERT INTO tipo_operacion (codigo, descripcion) VALUES ('PERIODO_SINCRONIZACION', 'Actualización automática de período desde Gestión')");
+        } catch (Exception ignored) {
+            // Posible inserción concurrente
+        }
+        ids = debitosJdbcTemplate.queryForList(
+                "SELECT id FROM tipo_operacion WHERE codigo = 'PERIODO_SINCRONIZACION'", Integer.class);
+        return ids.isEmpty() ? null : ids.get(0);
+    }
+
+    private LocalDate toLocalDate(Object obj) {
+        if (obj == null) {
+            return null;
+        }
+        if (obj instanceof LocalDate ld) {
+            return ld;
+        }
+        if (obj instanceof Date d) {
+            return d.toLocalDate();
+        }
+        if (obj instanceof Timestamp ts) {
+            return ts.toLocalDateTime().toLocalDate();
+        }
+        String s = obj.toString().trim();
+        if (s.length() >= 10) {
+            return LocalDate.parse(s.substring(0, 10));
+        }
+        return null;
+    }
+
+    private record PeriodoFacturaAActualizar(LocalDate periodoNuevo, String tipo, String letra, int ptovta, int numero) {}
+
+    private record FacturaPeriodoExistente(long id, LocalDate periodo) {}
+
+    private record CambioPeriodoSyncAudit(long idCabecera, String referencia, String valorAnterior, String valorNuevo) {}
 
     private static class DatosComprobantePadre {
         final Integer idCompPadre;

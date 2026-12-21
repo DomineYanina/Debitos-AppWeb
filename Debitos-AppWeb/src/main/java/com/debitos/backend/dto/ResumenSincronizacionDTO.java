@@ -10,6 +10,7 @@ public class ResumenSincronizacionDTO {
     private int totalLeidosGestion;
     private int nuevosInsertados;
     private int existentesOmitidos;
+    private int periodosActualizados;
     private int asociadosActualizados;
     private int huerfanosReconciliados;
     private long duracionMs;
@@ -65,6 +66,14 @@ public class ResumenSincronizacionDTO {
 
     public void setExistentesOmitidos(int existentesOmitidos) {
         this.existentesOmitidos = existentesOmitidos;
+    }
+
+    public int getPeriodosActualizados() {
+        return periodosActualizados;
+    }
+
+    public void setPeriodosActualizados(int periodosActualizados) {
+        this.periodosActualizados = periodosActualizados;
     }
 
     public int getAsociadosActualizados() {

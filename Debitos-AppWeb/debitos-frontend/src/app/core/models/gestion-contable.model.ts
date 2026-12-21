@@ -29,6 +29,36 @@ export interface CorregirPeriodoRequest {
   periodoCorregido: string; // "DD/MM/YYYY" o "YYYY-MM-DD"
 }
 
+export interface DetalleCambioPeriodoDTO {
+  idHistorial: number;
+  origen: 'MANUAL' | 'SINCRONIZACION';
+  periodoAnterior: string | null;
+  periodoNuevo: string | null;
+  fechaCambio: string;
+  usuario: string;
+}
+
+export interface FacturaCambiosPeriodoDTO {
+  idCabecera: number;
+  tipo: string;
+  letra: string;
+  ptovta: number;
+  numero: number;
+  comprobante: string;
+  fechaEmision: string | null;
+  codigoCobertura: string;
+  cobertura: string;
+  importe: number;
+  periodoOriginal: string | null;
+  periodoAnterior: string | null;
+  periodoNuevo: string | null;
+  ultimoOrigen: 'MANUAL' | 'SINCRONIZACION';
+  ultimaFechaCambio: string;
+  ultimoUsuario: string;
+  totalCambios: number;
+  cambios: DetalleCambioPeriodoDTO[];
+}
+
 export interface PrestacionConsideracionDTO {
   codigo: string;
   descripcion: string;
@@ -81,6 +111,10 @@ export interface FacturaAnuladaDTO {
   idNotificacionSolicitud?: number | null;
   usuarioSolicitante?: string | null;
   motivoSolicitudAnulacion?: string | null;
+  tieneSolicitudReversion?: boolean;
+  idNotificacionSolicitudReversion?: number | null;
+  usuarioSolicitanteReversion?: string | null;
+  motivoSolicitudReversion?: string | null;
 }
 
 export interface CambiarAnulacionRequest {
@@ -92,6 +126,10 @@ export interface CambiarAnulacionRequest {
   idNotificacionSolicitud?: number | null;
   usuarioSolicitante?: string | null;
   motivoSolicitudAnulacion?: string | null;
+  tieneSolicitudReversion?: boolean;
+  idNotificacionSolicitudReversion?: number | null;
+  usuarioSolicitanteReversion?: string | null;
+  motivoSolicitudReversion?: string | null;
 }
 
 export interface HistorialAjusteDTO {

@@ -39,6 +39,9 @@ public interface NotaDeCreditoRepository extends JpaRepository<NotaDeCredito, In
 
     List<NotaDeCredito> findByCabecera_Id(Long idCabecera);
 
+    @Query(value = "SELECT CASE WHEN EXISTS (SELECT 1 FROM notadecredito WHERE idcabecera = :idCabecera) THEN true ELSE false END", nativeQuery = true)
+    boolean existsByCabeceraId(@Param("idCabecera") Long idCabecera);
+
     List<NotaDeCredito> findByCabecera_IdIn(java.util.Collection<Long> idCabeceras);
 
     @Query("SELECT DISTINCT nc.cabecera.id FROM NotaDeCredito nc WHERE nc.cabecera.id IN :idCabeceras")
@@ -73,6 +76,26 @@ public interface NotaDeCreditoRepository extends JpaRepository<NotaDeCredito, In
 
     @Query(value = "SELECT * FROM notadecredito WHERE id_prestacion IN :idsPrestaciones AND (id_notadedebito IS NULL OR id_notadedebito = 0)", nativeQuery = true)
     List<NotaDeCredito> findByPrestacionIdInAndNotaDeDebitoPadreIsNull(@Param("idsPrestaciones") java.util.Collection<Integer> idsPrestaciones);
+
+    @Query(value = """
+        SELECT nc.id_prestacion,
+               nc.idcabecera,
+               nc.importedebitado,
+               nc.motivodedebito,
+               nc.debitoaceptado,
+               nc.motivoderefactura,
+               nc.importederefactura,
+               c.comprobante,
+               c.tipo,
+               c.letra,
+               c.ptovta,
+               c.numero
+        FROM notadecredito nc
+        LEFT JOIN cabecera c ON nc.idcabecera = c.id
+        WHERE nc.id_prestacion IN :idsPrestaciones
+          AND (nc.id_notadedebito IS NULL OR nc.id_notadedebito = 0)
+        """, nativeQuery = true)
+    List<Object[]> findResumenBloqueoPorPrestacionIds(@Param("idsPrestaciones") java.util.Collection<Integer> idsPrestaciones);
 
     Optional<NotaDeCredito> findByNotaDeDebitoPadreId(Integer idNotaDeDebito);
 

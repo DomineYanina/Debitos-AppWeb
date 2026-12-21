@@ -1,17 +1,11 @@
 <header class="app-navbar" *ngIf="mostrarNavbar">
   <div class="navbar-container">
 
-    <!-- Lado Izquierdo: Branding & Rol -->
+    <!-- Lado Izquierdo: Branding -->
     <div class="navbar-left">
       <a [routerLink]="rolActual === 'ADMIN' ? '/admin' : (rolActual === 'OPERADOR_CONTADURIA' ? '/gestion-contable' : (rolActual === 'DIRECTORIO' ? '/directorio' : '/auditoria'))" class="navbar-brand">
         <span class="brand-title">Débitos</span>
       </a>
-
-      <div class="role-badge" [class.badge-admin]="rolActual === 'ADMIN'" [class.badge-simulated]="rolSimulado">
-        <span *ngIf="rolActual === 'ADMIN' && !rolSimulado">ADMIN</span>
-        <span *ngIf="rolSimulado">VISTA: {{ rolSimulado }}</span>
-        <span *ngIf="rolActual !== 'ADMIN' && !rolSimulado">{{ rolActual }}</span>
-      </div>
     </div>
 
     <!-- Centro: Navegación & Selector de Simulación (para Admin) -->
@@ -44,8 +38,16 @@
       </div>
     </div>
 
-    <!-- Lado Derecho: Tour Guiado, Notificaciones & Menú de Perfil -->
+    <!-- Lado Derecho: Exportar Códigos, Tour Guiado, Notificaciones & Menú de Perfil -->
     <div class="navbar-right">
+
+      <!-- Botón Exportar Tabla de Códigos de Motivos (solo OPERADOR) -->
+      <button type="button" class="btn-navbar-codigos" *ngIf="rolActual === 'OPERADOR'"
+        (click)="exportarCodigosMotivos()" [disabled]="exportandoCodigos"
+        title="Descargar tabla de códigos de Motivos de Débito y Refactura en Excel">
+        <span class="codigos-icon">📋</span>
+        <span class="codigos-label">{{ exportandoCodigos ? 'Exportando...' : 'Códigos Motivos' }}</span>
+      </button>
 
       <!-- Botón Ver Tour Guiado -->
       <button type="button" class="btn-navbar-tour" (click)="iniciarTourGuiado()"
@@ -60,8 +62,8 @@
         <span class="theme-label">{{ themeService.getLabel() }}</span>
       </button>
 
-      <!-- Campana de Notificaciones (para Admin y Operador Contaduría) -->
-      <div class="notification-wrapper" *ngIf="esAdminReal || rolActual === 'ADMIN' || rolActual === 'OPERADOR_CONTADURIA'">
+      <!-- Campana de Notificaciones (para Admin, Operador Contaduría y Operador de Débitos) -->
+      <div class="notification-wrapper" *ngIf="esAdminReal || rolActual === 'ADMIN' || rolActual === 'OPERADOR_CONTADURIA' || rolActual === 'OPERADOR'">
         <button class="btn-icon-bell" (click)="toggleNotificaciones($event)"
           title="Notificaciones de comprobantes">
           <span class="bell-icon">🔔</span>
@@ -93,13 +95,14 @@
               [class.read]="notif.leida" (click)="abrirComprobante(notif)">
 
               <div class="notif-doc-badge"
-                [class.badge-nc]="notif.tipoDoc === 'NC' && notif.tipoNotificacion !== 'DOC_NO_ENCONTRADO' && notif.tipoNotificacion !== 'SOLICITUD_ANULACION_DOCUMENTO'"
-                [class.badge-nd]="notif.tipoDoc === 'ND' && notif.tipoNotificacion !== 'DOC_NO_ENCONTRADO' && notif.tipoNotificacion !== 'SOLICITUD_ANULACION_DOCUMENTO'"
+                [class.badge-nc]="notif.tipoDoc === 'NC' && !esNotificacionEspecial(notif)"
+                [class.badge-nd]="notif.tipoDoc === 'ND' && !esNotificacionEspecial(notif)"
                 [class.badge-faltante]="notif.tipoNotificacion === 'DOC_NO_ENCONTRADO' || notif.evento === 'DOC_NO_ENCONTRADO'"
-                [class.badge-anulacion]="notif.tipoNotificacion === 'SOLICITUD_ANULACION_DOCUMENTO'">
-                {{ notif.tipoNotificacion === 'SOLICITUD_ANULACION_DOCUMENTO' ? 'ANULACIÓN'
-                : (notif.tipoNotificacion === 'DOC_NO_ENCONTRADO' || notif.evento === 'DOC_NO_ENCONTRADO') ? 'AUSENTE'
-                : (notif.tipoDoc || 'DOC') }}
+                [class.badge-anulacion]="notif.tipoNotificacion === 'SOLICITUD_ANULACION_DOCUMENTO'"
+                [class.badge-reversion]="notif.tipoNotificacion === 'SOLICITUD_REVERSION_ANULACION'"
+                [class.badge-aprobada]="notif.tipoNotificacion === 'SOLICITUD_REVERSION_APROBADA'"
+                [class.badge-rechazada]="notif.tipoNotificacion === 'SOLICITUD_REVERSION_RECHAZADA' || notif.tipoNotificacion === 'SOLICITUD_ANULACION_RECHAZADA'">
+                {{ obtenerEtiquetaBadge(notif) }}
               </div>
 
               <div class="notif-content">
@@ -113,9 +116,7 @@
                 <p class="notif-msg">{{ notif.mensaje }}</p>
                 <div class="notif-actions">
                   <button class="btn-view-doc">
-                    {{ notif.tipoNotificacion === 'SOLICITUD_ANULACION_DOCUMENTO' ? 'Gestionar Anulación ➔' :
-                    (notif.tipoNotificacion === 'DOC_NO_ENCONTRADO' || notif.evento === 'DOC_NO_ENCONTRADO') ? 'Ver Reporte ➔' :
-                    'Ver en Auditoría ➔' }}
+                    {{ obtenerTextoAccionNotificacion(notif) }}
                   </button>
                   <button class="btn-mark-read" *ngIf="!notif.leida" (click)="marcarComoLeida(notif, $event)">
                     ✓ Marcar vista

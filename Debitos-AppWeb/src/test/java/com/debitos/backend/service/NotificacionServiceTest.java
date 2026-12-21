@@ -192,4 +192,83 @@ class NotificacionServiceTest {
         );
         verify(notificacionRepository, never()).marcarTodasComoLeidas(any(), any());
     }
+
+    @Test
+    @DisplayName("Registrar solicitud de reversión exige motivo obligatorio")
+    void testRegistrarSolicitudReversionSinMotivoLanzaExcepcion() {
+        assertThrows(IllegalArgumentException.class, () ->
+                notificacionService.registrarSolicitudReversionAnulacion("FernandaCortes", "FC", "A", 30, 2153, "   "));
+        verify(notificacionRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Registrar solicitud de reversión guarda notificación para OPERADOR_CONTADURIA")
+    void testRegistrarSolicitudReversionExitosa() {
+        when(notificacionRepository.findSolicitudesReversionPorDocumento("A", 30, 2153))
+                .thenReturn(List.of());
+
+        notificacionService.registrarSolicitudReversionAnulacion("FernandaCortes", "FC", "A", 30, 2153, "No fue anulada en Gestión");
+
+        ArgumentCaptor<Notificacion> captor = ArgumentCaptor.forClass(Notificacion.class);
+        verify(notificacionRepository, times(1)).save(captor.capture());
+
+        Notificacion guardada = captor.getValue();
+        assertEquals("SOLICITUD_REVERSION_ANULACION", guardada.getTipoNotificacion());
+        assertEquals("OPERADOR_CONTADURIA", guardada.getRolDestino());
+        assertEquals("FernandaCortes", guardada.getUsuarioOrigen());
+        assertEquals("FC", guardada.getTipoDoc());
+        assertEquals("A", guardada.getLetraDoc());
+        assertEquals(30, guardada.getPtoVta());
+        assertEquals(2153, guardada.getNumero());
+        assertTrue(guardada.getMensaje().contains("Motivo: No fue anulada en Gestión"));
+    }
+
+    @Test
+    @DisplayName("Rechazar solicitud de reversión elimina pendiente y notifica a OPERADOR")
+    void testRechazarSolicitudReversionNotificaOperador() {
+        Notificacion pendiente = new Notificacion(
+                "SOLICITUD_REVERSION_ANULACION", "Anulación Errónea Reportada", "Motivo: Error",
+                "OPERADOR_CONTADURIA", "FernandaCortes", "FC", "A", 30, 2153
+        );
+        pendiente.setId(99L);
+
+        when(notificacionRepository.findById(99L)).thenReturn(java.util.Optional.of(pendiente));
+
+        notificacionService.rechazarSolicitudReversionAnulacion(99L, "FC", "A", 30, 2153, "Tiene NC total", "Yanina");
+
+        verify(notificacionRepository, times(1)).deleteAll(List.of(pendiente));
+        ArgumentCaptor<Notificacion> captor = ArgumentCaptor.forClass(Notificacion.class);
+        verify(notificacionRepository, times(1)).save(captor.capture());
+
+        Notificacion notifRechazo = captor.getValue();
+        assertEquals("SOLICITUD_REVERSION_RECHAZADA", notifRechazo.getTipoNotificacion());
+        assertEquals("OPERADOR", notifRechazo.getRolDestino());
+        assertEquals("Yanina", notifRechazo.getUsuarioOrigen());
+        assertTrue(notifRechazo.getMensaje().contains("Tiene NC total"));
+    }
+
+    @Test
+    @DisplayName("Completar solicitud de reversión elimina pendiente y notifica aprobación a OPERADOR")
+    void testCompletarSolicitudReversionNotificaAprobacion() {
+        Notificacion pendiente = new Notificacion(
+                "SOLICITUD_REVERSION_ANULACION", "Anulación Errónea Reportada", "Motivo: Error",
+                "OPERADOR_CONTADURIA", "FernandaCortes", "NCE", "A", 30, 1100
+        );
+        pendiente.setId(101L);
+
+        when(notificacionRepository.findSolicitudesReversionPorDocumento("A", 30, 1100))
+                .thenReturn(List.of(pendiente));
+
+        boolean completada = notificacionService.completarSolicitudesReversionParaDocumento("NCE", "A", 30, 1100, "ErnestoDiaz");
+
+        assertTrue(completada);
+        verify(notificacionRepository, times(1)).deleteAll(List.of(pendiente));
+        ArgumentCaptor<Notificacion> captor = ArgumentCaptor.forClass(Notificacion.class);
+        verify(notificacionRepository, times(1)).save(captor.capture());
+
+        Notificacion notifAprobada = captor.getValue();
+        assertEquals("SOLICITUD_REVERSION_APROBADA", notifAprobada.getTipoNotificacion());
+        assertEquals("OPERADOR", notifAprobada.getRolDestino());
+        assertEquals("ErnestoDiaz", notifAprobada.getUsuarioOrigen());
+    }
 }

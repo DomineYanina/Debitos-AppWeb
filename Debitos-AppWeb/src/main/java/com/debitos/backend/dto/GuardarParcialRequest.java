@@ -1,5 +1,6 @@
 package com.debitos.backend.dto;
 
+import com.debitos.backend.dto.importacion.HuellaArchivoDTO;
 import java.util.List;
 
 public class GuardarParcialRequest {
@@ -10,6 +11,8 @@ public class GuardarParcialRequest {
     private String usuario;
     private List<Integer> idsParaBorrar;
     private List<RegistroAuditoriaDTO> registros;
+    private HuellaArchivoDTO huellaArchivo;
+    private Boolean desdeImportacionArchivo = false;
 
     public String getDocumentoOrigen() {
         return documentoOrigen;
@@ -65,5 +68,21 @@ public class GuardarParcialRequest {
 
     public void setIdsParaBorrar(List<Integer> idsParaBorrar) {
         this.idsParaBorrar = idsParaBorrar;
+    }
+
+    public HuellaArchivoDTO getHuellaArchivo() {
+        return huellaArchivo;
+    }
+
+    public void setHuellaArchivo(HuellaArchivoDTO huellaArchivo) {
+        this.huellaArchivo = huellaArchivo;
+    }
+
+    public Boolean getDesdeImportacionArchivo() {
+        return desdeImportacionArchivo;
+    }
+
+    public void setDesdeImportacionArchivo(Boolean desdeImportacionArchivo) {
+        this.desdeImportacionArchivo = desdeImportacionArchivo;
     }
 }

@@ -93,21 +93,26 @@ describe('AuditoriaGridConfigService', () => {
     const motRefacturaCol = cols.find(c => c.field === 'motivoRefactura')!;
     expect(typeof motRefacturaCol.editable).toBe('function');
     expect((motRefacturaCol.editable as any)({ data: { debitoAceptado: 'NO' } })).toBe(true);
-    expect((motRefacturaCol.editable as any)({ data: { debitoAceptado: 'SI' } })).toBe(false);
+    expect((motRefacturaCol.editable as any)({ data: { debitoAceptado: 'SI' } })).toBe(true);
     expect((motRefacturaCol.editable as any)({ data: { debitoAceptado: '' } })).toBe(false);
 
     // Importe Refactura
     const impRefacturaCol = cols.find(c => c.field === 'importeRefactura')!;
+    expect((impRefacturaCol.editable as any)({ data: { debitoAceptado: 'NO' } })).toBe(true);
+    expect((impRefacturaCol.editable as any)({ data: { debitoAceptado: 'SI' } })).toBe(true);
+    expect((impRefacturaCol.editable as any)({ data: { debitoAceptado: '' } })).toBe(false);
     expect((impRefacturaCol.valueFormatter as any)({ value: 200 })).toContain('200,00');
 
     // Comentarios Refactura
     const comRefacturaCol = cols.find(c => c.field === 'comentarios')!;
     expect((comRefacturaCol.editable as any)({ data: { debitoAceptado: 'NO' } })).toBe(true);
-    expect((comRefacturaCol.editable as any)({ data: { debitoAceptado: 'SI' } })).toBe(false);
+    expect((comRefacturaCol.editable as any)({ data: { debitoAceptado: 'SI' } })).toBe(true);
+    expect((comRefacturaCol.editable as any)({ data: { debitoAceptado: '' } })).toBe(false);
 
     const fnGrisRef = comRefacturaCol.cellClassRules?.['bg-gris'] as (params: any) => boolean;
     const fnNaranjaRef = comRefacturaCol.cellClassRules?.['bg-naranja'] as (params: any) => boolean;
     expect(fnGrisRef({ data: { debitoAceptado: 'NO' } })).toBe(true);
-    expect(fnNaranjaRef({ data: { debitoAceptado: 'SI' } })).toBe(true);
+    expect(fnGrisRef({ data: { debitoAceptado: 'SI' } })).toBe(true);
+    expect(fnNaranjaRef({ data: { debitoAceptado: '' } })).toBe(true);
   });
 });

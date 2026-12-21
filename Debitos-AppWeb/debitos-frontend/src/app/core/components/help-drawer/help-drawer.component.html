@@ -188,8 +188,8 @@
                 <p>Define si el débito aplicado por la obra social o financiador es aceptado o si será defendido:</p>
                 <ul>
                   <li><strong>Débito Aceptado = SI:</strong> Significa que el débito es correcto y queda en firme
-                    (asumido por la institución/profesional). Al marcar "SI", el sistema inhabilita y limpia
-                    automáticamente los campos de Refacturación, ya que la prestación no se volverá a cobrar.</li>
+                    (asumido por la institución/profesional). Al marcar "SI", se conservan los datos de Refacturación
+                    (motivo, importe y comentarios) si estuvieran cargados o si deseás completarlos.</li>
                   <li><strong>Débito Aceptado = NO:</strong> Significa que el débito es rechazado por auditoría y se
                     defenderá ante la entidad. El sistema habilitará la carga de Motivo e Importe de Refacturación y
                     sumará el valor a la tarjeta de <strong>Total a Refacturar</strong>.</li>
@@ -630,6 +630,80 @@
                   <strong>Volver a ver el recorrido guiado</strong> ubicado en el pie de este panel o desde el ícono
                   correspondiente en la barra superior.
                 </p>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Categoría 9: Importación con Plantilla Unificada -->
+    <section class="faq-group">
+      <button type="button" class="faq-group-header" (click)="toggleGroup('importacion')"
+        [attr.aria-expanded]="isGroupOpen('importacion')" aria-controls="faq-group-importacion">
+        <span class="faq-group-title">Importación con Plantilla Unificada (Excel/CSV)</span>
+        <span class="faq-chevron" [class.rotated]="isGroupOpen('importacion')">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+            stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
+        </span>
+      </button>
+
+      <div id="faq-group-importacion" class="faq-group-content" [class.open]="isGroupOpen('importacion')">
+        <div class="faq-group-inner">
+          <article class="faq-item" [class.open]="isQuestionOpen('importacion-q1')">
+            <button type="button" class="faq-question-button" (click)="toggleQuestion('importacion-q1')"
+              [attr.aria-expanded]="isQuestionOpen('importacion-q1')" aria-controls="faq-ans-importacion-q1">
+              <span class="faq-question-text">¿Qué columnas tiene la Plantilla Unificada para Excel y CSV?</span>
+              <span class="faq-question-chevron" [class.rotated]="isQuestionOpen('importacion-q1')">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </span>
+            </button>
+            <div id="faq-ans-importacion-q1" class="faq-answer-wrapper" [class.open]="isQuestionOpen('importacion-q1')">
+              <div class="faq-answer-inner">
+                <p>Todos los financiadores en Excel (<code>.xlsx</code>, <code>.xls</code>) o <code>.csv</code> utilizan
+                  una única plantilla común de 13 columnas (podés bajarla desde <strong>Descargar plantilla</strong>):</p>
+                <ul>
+                  <li><strong>Obligatorias (9):</strong> <code>Carnet</code>, <code>Paciente</code>, <code>Plan</code>,
+                    <code>Fecha</code>, <code>Código</code>, <code>Descripción</code>, <code>Cant.</code>,
+                    <code>MOTIVO DEBITO</code> e <code>Imp. Debitado</code>. Si falta alguna de estas columnas, el
+                    archivo se bloquea con aviso en rojo. Además, <code>Carnet</code>, <code>Fecha</code>,
+                    <code>Código</code> e <code>Imp. Debitado</code> son indispensables por fila.</li>
+                  <li><strong>Opcionales (4):</strong> <code>COMENTARIO DEBITO</code>, <code>Imp. Refactura</code>,
+                    <code>MOTIVO REFACTURA</code> y <code>Comentarios Refactura</code>. Si falta alguna columna opcional,
+                    se muestra un aviso amarillo pero el archivo se procesa igual.</li>
+                  <li><strong>Códigos de motivo:</strong> en <code>MOTIVO DEBITO</code> y <code>MOTIVO REFACTURA</code>
+                    se ingresa el código del catálogo oficial (por ejemplo, <code>1.4</code> o <code>1.10</code>). Podés
+                    consultar todos los códigos en la hoja <em>Instrucciones</em> de la plantilla o en el botón
+                    <em>Códigos Motivos</em>.</li>
+                </ul>
+                <p><em>Nota: Los archivos PDF y TXT conservan su procesamiento automático habitual.</em></p>
+              </div>
+            </div>
+          </article>
+
+          <article class="faq-item" [class.open]="isQuestionOpen('importacion-q2')">
+            <button type="button" class="faq-question-button" (click)="toggleQuestion('importacion-q2')"
+              [attr.aria-expanded]="isQuestionOpen('importacion-q2')" aria-controls="faq-ans-importacion-q2">
+              <span class="faq-question-text">¿Cómo se debe nombrar el archivo antes de importarlo?</span>
+              <span class="faq-question-chevron" [class.rotated]="isQuestionOpen('importacion-q2')">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </span>
+            </button>
+            <div id="faq-ans-importacion-q2" class="faq-answer-wrapper" [class.open]="isQuestionOpen('importacion-q2')">
+              <div class="faq-answer-inner">
+                <p>Primero buscá y abrí la factura en pantalla, y renombrá el archivo con el patrón:</p>
+                <p><strong>código de cobertura + espacio + punto de venta + guion + número</strong> (por ejemplo:
+                  <code>443 31-1937.xlsx</code>).</p>
+                <p>La cobertura y la factura destino siempre salen de la factura abierta en pantalla; el nombre del archivo
+                  solo se usa para avisarte si hubiera una discrepancia con esa cabecera.</p>
               </div>
             </div>
           </article>

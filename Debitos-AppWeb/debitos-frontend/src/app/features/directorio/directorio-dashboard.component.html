@@ -1513,11 +1513,15 @@
   <div class="dashboard-tab-pane" *ngIf="solapaActiva === 'motivos' && esSolapaPermitida('motivos')">
 
     <!-- Banner informativo de contexto (Estilo Referencia) -->
-    <div class="motivos-info-alert">
+    <div class="motivos-info-alert motivos-info-alert--with-action">
       <span class="motivos-info-text">
         <strong>Motivos de Débito y Refacturación:</strong> Desglose por resolución y refacturación. Todos
         los filtros aplican.
       </span>
+      <button *ngIf="esAdmin" type="button" class="btn-nuevo-motivo-admin" (click)="abrirModalNuevoMotivo()"
+        title="Agregar un nuevo Motivo de Débito o Motivo de Refactura al catálogo oficial">
+        + Nuevo Motivo
+      </button>
     </div>
 
     <!-- Controles y Filtro por Categoría de Motivos de Débito -->
@@ -3944,6 +3948,82 @@
           </svg>
           <span *ngIf="!exportandoExcelModal">Exportar a Excel</span>
           <span *ngIf="exportandoExcelModal">Exportando prestaciones...</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ALTA DE NUEVO MOTIVO DE DÉBITO / REFACTURA (SOLO ADMIN) -->
+  <div class="modal-export-overlay" *ngIf="mostrarModalNuevoMotivo" (click)="cerrarModalNuevoMotivo()">
+    <div class="modal-export-card modal-nuevo-motivo-box" (click)="$event.stopPropagation()">
+      <div class="modal-export-header">
+        <div class="modal-export-header-title">
+          <span class="modal-export-icon">➕</span>
+          <h3>Agregar Nuevo Motivo al Catálogo</h3>
+        </div>
+        <button type="button" class="btn-close-modal" (click)="cerrarModalNuevoMotivo()"
+          [disabled]="guardandoNuevoMotivo" aria-label="Cerrar">✕</button>
+      </div>
+
+      <div class="modal-export-body">
+        <div class="modal-export-alert-box">
+          <p>
+            El motivo se incorporará a la tabla oficial con su código correspondiente para que pueda utilizarse en
+            importaciones Excel/CSV y en la grilla de auditoría.
+          </p>
+        </div>
+
+        <div class="modal-export-form modal-nuevo-motivo-form">
+          <div class="modal-export-field">
+            <label for="nuevo-motivo-tipo">Tipo de Motivo</label>
+            <select id="nuevo-motivo-tipo" class="form-control modal-select-custom" [(ngModel)]="nuevoMotivoTipo"
+              [disabled]="guardandoNuevoMotivo">
+              <option value="DEBITO">Motivo de Débito</option>
+              <option value="REFACTURA">Motivo de Refactura</option>
+            </select>
+          </div>
+
+          <div class="modal-export-field">
+            <label for="nuevo-motivo-categoria">Categoría</label>
+            <select id="nuevo-motivo-categoria" class="form-control modal-select-custom"
+              [(ngModel)]="nuevoMotivoCategoria" [disabled]="guardandoNuevoMotivo">
+              <option *ngFor="let cat of categoriasMotivos" [ngValue]="cat.codigo">
+                {{ cat.nombre }}
+              </option>
+            </select>
+          </div>
+
+          <div class="modal-export-field">
+            <label for="nuevo-motivo-descripcion">Descripción del Motivo</label>
+            <input id="nuevo-motivo-descripcion" type="text" class="form-control modal-input-text"
+              [(ngModel)]="nuevoMotivoDescripcion" maxlength="255" [disabled]="guardandoNuevoMotivo"
+              placeholder="Ej: Falta de autorización previa vigente" (keydown.enter)="guardarNuevoMotivo()">
+          </div>
+
+          <div class="nuevo-motivo-codigo-preview">
+            <span class="preview-label">Código que se asignará:</span>
+            <strong class="preview-code">{{ codigoPreviewNuevoMotivo }}</strong>
+          </div>
+        </div>
+
+        <div class="modal-export-error-box" *ngIf="errorNuevoMotivo">
+          <span class="modal-export-icon">⚠️</span>
+          <p>{{ errorNuevoMotivo }}</p>
+        </div>
+
+        <div class="modal-nuevo-motivo-exito" *ngIf="exitoNuevoMotivo">
+          <span>✅ {{ exitoNuevoMotivo }}</span>
+        </div>
+      </div>
+
+      <div class="modal-export-footer">
+        <button type="button" class="btn-modal-cancelar" (click)="cerrarModalNuevoMotivo()"
+          [disabled]="guardandoNuevoMotivo">
+          Cerrar
+        </button>
+        <button type="button" class="btn-export-excel btn-modal-exportar" (click)="guardarNuevoMotivo()"
+          [disabled]="guardandoNuevoMotivo || !nuevoMotivoDescripcion.trim()">
+          {{ guardandoNuevoMotivo ? 'Guardando...' : 'Guardar Motivo' }}
         </button>
       </div>
     </div>

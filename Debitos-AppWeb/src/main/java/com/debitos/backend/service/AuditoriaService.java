@@ -15,8 +15,11 @@ import com.debitos.backend.dto.PrestacionAuditoriaDTO;
 import com.debitos.backend.dto.PrestacionCatalogoDTO;
 import com.debitos.backend.dto.RegistroAuditoriaDTO;
 import com.debitos.backend.dto.ResultadoBusquedaDTO;
+import com.debitos.backend.dto.importacion.HuellaArchivoDTO;
 import com.debitos.backend.model.AmbLiquidado;
 import com.debitos.backend.model.AmbLiquidadoManual;
+import com.debitos.backend.model.ArchivoDebitoHuella;
+import com.debitos.backend.model.ArchivoDebitoHuellaPrestacion;
 import com.debitos.backend.model.Cabecera;
 import com.debitos.backend.model.FacturaAnuladaManual;
 import com.debitos.backend.model.NcAjusteDeIva;
@@ -28,6 +31,8 @@ import com.debitos.backend.model.RegistroImputacion;
 import com.debitos.backend.model.RegistroUsabilidad;
 import com.debitos.backend.repository.AmbLiquidadoManualRepository;
 import com.debitos.backend.repository.AmbLiquidadoRepository;
+import com.debitos.backend.repository.ArchivoDebitoHuellaPrestacionRepository;
+import com.debitos.backend.repository.ArchivoDebitoHuellaRepository;
 import com.debitos.backend.repository.CabeceraRepository;
 import com.debitos.backend.repository.ComprobanteAnuladoRepository;
 import com.debitos.backend.repository.FacturaAnuladaManualRepository;
@@ -107,6 +112,12 @@ public class AuditoriaService {
     private FacturaAnuladaManualRepository facturaAnuladaManualRepository;
 
     @Autowired(required = false)
+    private ArchivoDebitoHuellaRepository archivoDebitoHuellaRepository;
+
+    @Autowired(required = false)
+    private ArchivoDebitoHuellaPrestacionRepository archivoDebitoHuellaPrestacionRepository;
+
+    @Autowired(required = false)
     @org.springframework.beans.factory.annotation.Qualifier("gestionJdbcTemplate")
     private org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate gestionJdbcTemplate;
 
@@ -129,14 +140,25 @@ public class AuditoriaService {
     }
 
     private AmbLiquidado persistirPrestacionManual(RegistroAuditoriaDTO reg, Cabecera cabeceraOrigen, String usuario) {
+        return persistirPrestacionManual(reg, cabeceraOrigen, usuario, null);
+    }
+
+    /**
+     * @param manualesCache lista mutable compartida por todo el lote (se carga una sola vez y se va
+     *                      completando con las nuevas); si es null se consulta en cada llamada.
+     */
+    private AmbLiquidado persistirPrestacionManual(RegistroAuditoriaDTO reg, Cabecera cabeceraOrigen, String usuario,
+                                                   List<AmbLiquidado> manualesCache) {
         if (cabeceraOrigen != null && cabeceraOrigen.getId() != null) {
             LocalDate fechaParsed = parsearFecha(reg.getFecha());
             String codigoReg = reg.getCodigo() != null ? reg.getCodigo().trim() : "";
             String pacienteReg = reg.getPaciente() != null ? reg.getPaciente().trim() : "";
 
-            List<AmbLiquidado> existentes = ambLiquidadoRepository.findByCabecera_Id(cabeceraOrigen.getId());
+            // Una sola consulta: sólo las prestaciones manuales de la cabecera (antes: 1 exists por cada prestación de la factura)
+            List<AmbLiquidado> existentes = manualesCache != null ? manualesCache
+                    : ambLiquidadoRepository.findManualesByCabeceraId(cabeceraOrigen.getId());
             for (AmbLiquidado alExistente : existentes) {
-                if (alExistente.getId() != null && ambLiquidadoManualRepository.existsByIdAmbLiquidado(alExistente.getId())) {
+                if (alExistente.getId() != null) {
                     String codEx = alExistente.getCodigo() != null ? alExistente.getCodigo().trim() : "";
                     String pacEx = alExistente.getPaciente() != null ? alExistente.getPaciente().trim() : "";
                     LocalDate fecEx = alExistente.getFecha();
@@ -173,6 +195,9 @@ public class AuditoriaService {
         AmbLiquidadoManual alm = new AmbLiquidadoManual(alManual.getId(), usuario, ZonedDateTime.now(), "Prestación externa manual");
         ambLiquidadoManualRepository.save(alm);
 
+        if (manualesCache != null) {
+            manualesCache.add(alManual);
+        }
         return alManual;
     }
 
@@ -224,12 +249,14 @@ public class AuditoriaService {
         List<String> tiposEquivalentes = resolverTiposEquivalentes(tipoUpper);
         int puntoVentaInt = ptovta != null ? ptovta : 0;
         String letraStr = letra != null ? letra.trim().toUpperCase() : "";
+        Cabecera cabEncontrada = null;
 
         if ("RC".equals(tipoUpper)) {
             Optional<Cabecera> rcOpt = cabeceraRepository.findByTipoRcAndNumero(numero).stream().findFirst();
             if (rcOpt.isEmpty()) {
                 return null;
             }
+            cabEncontrada = rcOpt.get();
             resultado = new ResultadoBusquedaDTO();
             resultado.setTipoVista("ESTANDAR");
             resultado.setPrestaciones(Collections.emptyList());
@@ -242,7 +269,8 @@ public class AuditoriaService {
                 }
                 if (cabOpt.isPresent()) {
                     Cabecera cab = cabOpt.get();
-                    boolean tienePrestacionesEnNc = cab.getId() != null && !notaDeCreditoRepository.findByCabecera_Id(cab.getId()).isEmpty();
+                    cabEncontrada = cab;
+                    boolean tienePrestacionesEnNc = cab.getId() != null && notaDeCreditoRepository.existsByCabeceraId(cab.getId());
                     if (!tienePrestacionesEnNc) {
                         List<NotaDeCredito> candidatas = notaDeCreditoRepository.findByCabecera_LetraAndCabecera_PtovtaAndCabecera_Numero(cab.getLetra(), cab.getPtovta(), cab.getNumero());
                         tienePrestacionesEnNc = candidatas.stream().anyMatch(nc -> {
@@ -290,7 +318,8 @@ public class AuditoriaService {
                 }
                 if (cabOpt.isPresent()) {
                     Cabecera cab = cabOpt.get();
-                    boolean tienePrestacionesEnNd = cab.getId() != null && !notaDeDebitoRepository.findByCabecera_Id(cab.getId()).isEmpty();
+                    cabEncontrada = cab;
+                    boolean tienePrestacionesEnNd = cab.getId() != null && notaDeDebitoRepository.existsByCabeceraId(cab.getId());
                     if (!tienePrestacionesEnNd) {
                         List<NotaDeDebito> candidatas = notaDeDebitoRepository.findByCabecera_LetraAndCabecera_PtovtaAndCabecera_Numero(cab.getLetra(), cab.getPtovta(), cab.getNumero());
                         tienePrestacionesEnNd = candidatas.stream().anyMatch(nd -> {
@@ -336,10 +365,27 @@ public class AuditoriaService {
         if (resultado == null) {
             Optional<Cabecera> cabOpt = cabeceraRepository.findByTipoInAndLetraAndPtovtaAndNumero(tiposEquivalentes, letraStr, puntoVentaInt, numero).stream().findFirst();
             if (cabOpt.isPresent()) {
+                Cabecera cab = cabOpt.get();
+                cabEncontrada = cab;
                 List<PrestacionAuditoriaDTO> resultados = obtenerPrestaciones(tipoUpper, letraStr, puntoVentaInt, numero);
                 if (resultados != null && !resultados.isEmpty()) {
                     resultado = ResultadoBusquedaDTO.dePrestaciones(resultados);
                 }
+            }
+        }
+
+        if (resultado != null) {
+            if (cabEncontrada == null) {
+                cabEncontrada = cabeceraRepository.findByTipoInAndLetraAndPtovtaAndNumero(tiposEquivalentes, letraStr, puntoVentaInt, numero).stream().findFirst().orElse(null);
+            }
+            if (cabEncontrada != null) {
+                resultado.setIdCabecera(cabEncontrada.getId());
+                resultado.setTipoDocumento(cabEncontrada.getTipo());
+                resultado.setLetraDocumento(cabEncontrada.getLetra());
+                resultado.setPuntoVentaDocumento(cabEncontrada.getPtovta());
+                resultado.setNumeroDocumento(cabEncontrada.getNumero());
+                resultado.setCodigoCobertura(cabEncontrada.getCodigoCobertura());
+                resultado.setCobertura(cabEncontrada.getCobertura());
             }
         }
 
@@ -677,7 +723,7 @@ public class AuditoriaService {
         filaFc.setIdGrupo(grupoId != null && grupoId != 0L ? grupoId : (raiz.getAsociadogrupo() != null ? raiz.getAsociadogrupo() : (raiz.getGrupo() != null ? raiz.getGrupo() : raiz.getId())));
         filaFc.setIdEstado(raiz.getIdEstado() != null ? raiz.getIdEstado() : 1);
         filaFc.setIdCabecera(raiz.getId());
-        boolean tienePrestacionesFc = raiz.getId() != null && !ambLiquidadoRepository.findByCabecera_Id(raiz.getId()).isEmpty();
+        boolean tienePrestacionesFc = raiz.getId() != null && ambLiquidadoRepository.existsByCabeceraId(raiz.getId());
         if (!tienePrestacionesFc && raiz.getLetra() != null && raiz.getPtovta() != null && raiz.getNumero() != null) {
             tienePrestacionesFc = !ambLiquidadoRepository.findPrestacionesPorFactura(raiz.getLetra(), raiz.getPtovta(), raiz.getNumero()).isEmpty();
         }
@@ -805,8 +851,9 @@ public class AuditoriaService {
         // 4. Detección y marcado de comprobantes anulados y anuladores
         detectarMarcasAnulacionEnHistorial(historial, familia, hijosPorPadre, raiz);
 
-        // 5. Detección y marcado de solicitudes de anulación pendientes
+        // 5. Detección y marcado de solicitudes de anulación y reversión pendientes
         detectarSolicitudesAnulacionPendientes(historial);
+        detectarSolicitudesReversionPendientes(historial);
 
         return historial;
     }
@@ -874,9 +921,10 @@ public class AuditoriaService {
                                                     Cabecera raiz) {
         if (historial == null || historial.isEmpty()) return;
 
-        // 1. Obtener IDs formalmente registrados como anulados y anuladores en la BD
+        // 1. Obtener IDs formalmente registrados como anulados, anuladores y desanulados manualmente en la BD
         Set<Long> idsAnuladosBd = new HashSet<>();
         Set<Long> idsAnuladoresBd = new HashSet<>();
+        Set<Long> idsDesanuladosManual = new HashSet<>();
         if (comprobanteAnuladoRepository != null) {
             try {
                 List<Long> ids = comprobanteAnuladoRepository.findIdsCabeceraAnulados();
@@ -898,7 +946,17 @@ public class AuditoriaService {
             } catch (Exception e) {
                 log.warn("No se pudieron cargar IDs anuladores desde facturaAnuladaManualRepository: {}", e.getMessage());
             }
+            try {
+                List<Long> idsDesanulados = facturaAnuladaManualRepository.findIdsCabeceraDesanuladasManual();
+                if (idsDesanulados != null) idsDesanuladosManual.addAll(idsDesanulados);
+            } catch (Exception e) {
+                log.warn("No se pudieron cargar IDs desanulados desde facturaAnuladaManualRepository: {}", e.getMessage());
+            }
         }
+
+        // Prioridad de desanulación explícita: un comprobante revertido manualmente (anulada = false)
+        // prevalece sobre comprobantes_anulados y sobre la detección automática de pares.
+        idsAnuladosBd.removeAll(idsDesanuladosManual);
 
         // Prioridad de contrapartida: Si un comprobante está explícitamente registrado como ANULADOR
         // en facturas_anuladas_manual, nunca debe tratarse como un comprobante anulado (incluso si
@@ -937,6 +995,12 @@ public class AuditoriaService {
                     long maxId = Math.max(padre.getId(), hijo.getId());
                     String parKey = minId + "_" + maxId;
                     if (paresProcesados.contains(parKey)) {
+                        continue;
+                    }
+
+                    // Si alguno de los documentos del par fue revertido explícitamente (anulada = false),
+                    // no debe volver a anularse automáticamente ni marcarse como anulador.
+                    if (idsDesanuladosManual.contains(padre.getId()) || idsDesanuladosManual.contains(hijo.getId())) {
                         continue;
                     }
 
@@ -1199,6 +1263,48 @@ public class AuditoriaService {
         }
     }
 
+    private void detectarSolicitudesReversionPendientes(List<FilaHistorialDTO> historial) {
+        if (historial == null || historial.isEmpty() || notificacionService == null) {
+            return;
+        }
+
+        try {
+            List<Notificacion> solicitudes = notificacionService.obtenerSolicitudesReversionAnulacion();
+            if (solicitudes == null || solicitudes.isEmpty()) {
+                return;
+            }
+
+            Set<String> clavesSolicitudes = new HashSet<>();
+            for (Notificacion n : solicitudes) {
+                if (n == null) continue;
+                String t = n.getTipoDoc() != null ? n.getTipoDoc().trim().toUpperCase() : "";
+                String l = n.getLetraDoc() != null ? n.getLetraDoc().trim().toUpperCase() : "";
+                int pv = n.getPtoVta() != null ? n.getPtoVta() : 0;
+                int num = n.getNumero() != null ? n.getNumero() : 0;
+
+                clavesSolicitudes.add(String.format("%s-%s-%d-%d", t, l, pv, num));
+                clavesSolicitudes.add(String.format("%s-%s-%d-%d", resolverTipoBase(t), l, pv, num));
+            }
+
+            for (FilaHistorialDTO fila : historial) {
+                if (fila == null || !fila.isAnulado() || fila.isAnulador()) continue;
+                String t = fila.getTipoDocumento() != null ? fila.getTipoDocumento().trim().toUpperCase() : "";
+                String l = fila.getLetra() != null ? fila.getLetra().trim().toUpperCase() : "";
+                int pv = fila.getPuntoVenta() != null ? fila.getPuntoVenta() : 0;
+                int num = fila.getNumero() != null ? fila.getNumero() : 0;
+
+                String claveExacta = String.format("%s-%s-%d-%d", t, l, pv, num);
+                String claveBase = String.format("%s-%s-%d-%d", resolverTipoBase(t), l, pv, num);
+
+                if (clavesSolicitudes.contains(claveExacta) || clavesSolicitudes.contains(claveBase)) {
+                    fila.setSolicitudReversionPendiente(true);
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Error al detectar solicitudes de reversión pendientes en historial: {}", e.getMessage());
+        }
+    }
+
     private BigDecimal resolverMontoComparacion(FilaHistorialDTO fila, Cabecera cab) {
         if (fila != null && fila.getMontoNeto() != null && fila.getMontoNeto().compareTo(BigDecimal.ZERO) > 0) {
             return fila.getMontoNeto();
@@ -1328,7 +1434,7 @@ public class AuditoriaService {
         boolean tienePrestaciones = false;
         if ("NC".equalsIgnoreCase(tipoBase)) {
             boolean enNcIva = buscarNcAjusteDeIvaSeguro(cab).isPresent();
-            boolean enNc = cab.getId() != null && !notaDeCreditoRepository.findByCabecera_Id(cab.getId()).isEmpty();
+            boolean enNc = cab.getId() != null && notaDeCreditoRepository.existsByCabeceraId(cab.getId());
             if (!enNc && cab.getLetra() != null && cab.getPtovta() != null && cab.getNumero() != null) {
                 List<NotaDeCredito> candidatas = notaDeCreditoRepository.findByCabecera_LetraAndCabecera_PtovtaAndCabecera_Numero(cab.getLetra(), cab.getPtovta(), cab.getNumero());
                 enNc = candidatas.stream().anyMatch(nc -> {
@@ -1345,7 +1451,7 @@ public class AuditoriaService {
             tienePrestaciones = enNcIva || enNc;
         } else if ("ND".equalsIgnoreCase(tipoBase)) {
             boolean enNdIva = buscarNdAjusteDeIvaSeguro(cab).isPresent();
-            boolean enNd = cab.getId() != null && !notaDeDebitoRepository.findByCabecera_Id(cab.getId()).isEmpty();
+            boolean enNd = cab.getId() != null && notaDeDebitoRepository.existsByCabeceraId(cab.getId());
             if (!enNd && cab.getLetra() != null && cab.getPtovta() != null && cab.getNumero() != null) {
                 List<NotaDeDebito> candidatas = notaDeDebitoRepository.findByCabecera_LetraAndCabecera_PtovtaAndCabecera_Numero(cab.getLetra(), cab.getPtovta(), cab.getNumero());
                 enNd = candidatas.stream().anyMatch(nd -> {
@@ -1361,7 +1467,7 @@ public class AuditoriaService {
             }
             tienePrestaciones = enNdIva || enNd;
         } else if ("FC".equalsIgnoreCase(tipoBase)) {
-            tienePrestaciones = cab.getId() != null && !ambLiquidadoRepository.findByCabecera_Id(cab.getId()).isEmpty();
+            tienePrestaciones = cab.getId() != null && ambLiquidadoRepository.existsByCabeceraId(cab.getId());
             if (!tienePrestaciones && cab.getLetra() != null && cab.getPtovta() != null && cab.getNumero() != null) {
                 tienePrestaciones = !ambLiquidadoRepository.findPrestacionesPorFactura(cab.getLetra(), cab.getPtovta(), cab.getNumero()).isEmpty();
             }
@@ -1478,6 +1584,53 @@ public class AuditoriaService {
                 .orElse(new NotaDeCredito());
     }
 
+    /**
+     * Determina si una NotaDeCredito ya emitida (con cabecera asignada) pertenece a otra factura
+     * distinta de la factura que el usuario está auditando actualmente, para impedir que una
+     * importación o guardado parcial pise, reasigne o elimine débitos de una NC histórica ajena.
+     */
+    private boolean esNcImputadaDeOtraFactura(NotaDeCredito nc, AmbLiquidado prestacion, Long idCabeceraActual) {
+        if (nc == null || nc.getCabecera() == null || nc.getCabecera().getId() == null || idCabeceraActual == null) {
+            return false;
+        }
+        Cabecera cabNc = nc.getCabecera();
+        // 1. La NC nació asociada directamente a la factura actual (propia o multifractura iniciada desde esta factura)
+        if (cabNc.getAsociado() != null && Objects.equals(cabNc.getAsociado(), idCabeceraActual)) {
+            return false;
+        }
+        // 2. La prestación pertenece originalmente a la factura actual
+        if (prestacion != null && prestacion.getCabecera() != null
+                && Objects.equals(prestacion.getCabecera().getId(), idCabeceraActual)) {
+            return false;
+        }
+        // 3. Caso legacy donde la NC no tiene 'asociado' informado
+        if (cabNc.getAsociado() == null) {
+            if (nc.getCabeceraFacturaDestino() != null && nc.getCabeceraFacturaDestino().getId() != null) {
+                return !Objects.equals(nc.getCabeceraFacturaDestino().getId(), idCabeceraActual);
+            }
+            return prestacion != null && prestacion.getCabecera() != null
+                    && prestacion.getCabecera().getId() != null
+                    && !Objects.equals(prestacion.getCabecera().getId(), idCabeceraActual);
+        }
+        // 4. La NC está asociada a otra factura distinta y la prestación tampoco es de la factura actual
+        return true;
+    }
+
+    private String describirCabecera(Cabecera cab) {
+        if (cab == null) return "";
+        if (cab.getComprobante() != null && !cab.getComprobante().trim().isEmpty()) {
+            return cab.getComprobante().trim();
+        }
+        if (cab.getTipo() != null && cab.getLetra() != null && cab.getPtovta() != null && cab.getNumero() != null) {
+            return String.format("%s %s-%04d-%08d",
+                    cab.getTipo().trim().toUpperCase(),
+                    cab.getLetra().trim().toUpperCase(),
+                    cab.getPtovta(),
+                    cab.getNumero());
+        }
+        return cab.getId() != null ? "ID " + cab.getId() : "";
+    }
+
     @Async
     @Transactional
     public void procesarGuardadoParcialAsincrono(GuardarParcialRequest request) {
@@ -1511,14 +1664,37 @@ public class AuditoriaService {
         }
 
         String origenBase = resolverTipoBase(documentoOrigen);
+        Long idCabeceraActual = cabeceraOrigenOpt.map(Cabecera::getId).orElse(null);
 
         // ── Borrado de prestaciones limpiadas por el usuario (Batch Delete) ─────────
         if (!idsParaBorrar.isEmpty()) {
             if ("FC".equals(origenBase)) {
                 List<NotaDeCredito> ncsABorrar = notaDeCreditoRepository.findByPrestacionIdInAndNotaDeDebitoPadreIsNull(idsParaBorrar);
                 if (!ncsABorrar.isEmpty()) {
-                    log.info("Eliminando {} NotaDeCredito por solicitud de limpieza del usuario {}", ncsABorrar.size(), usuario);
-                    notaDeCreditoRepository.deleteAll(ncsABorrar);
+                    List<NotaDeCredito> ncsAEliminar = new ArrayList<>();
+                    List<NotaDeCredito> ncsADesvincular = new ArrayList<>();
+                    for (NotaDeCredito nc : ncsABorrar) {
+                        if (esNcImputadaDeOtraFactura(nc, nc.getPrestacion(), idCabeceraActual)) {
+                            // Nunca eliminar una NC emitida perteneciente a otra factura; si apuntaba a esta factura como destino, solo restaurarlo
+                            if (idCabeceraActual != null
+                                    && nc.getCabeceraFacturaDestino() != null
+                                    && Objects.equals(nc.getCabeceraFacturaDestino().getId(), idCabeceraActual)) {
+                                nc.setCabeceraFacturaDestino(nc.getPrestacion() != null ? nc.getPrestacion().getCabecera() : null);
+                                ncsADesvincular.add(nc);
+                            }
+                            log.warn("Bloqueada eliminación de NotaDeCredito id={} (NC {}) desde factura id={} por pertenecer a otra factura",
+                                    nc.getId(), describirCabecera(nc.getCabecera()), idCabeceraActual);
+                        } else {
+                            ncsAEliminar.add(nc);
+                        }
+                    }
+                    if (!ncsADesvincular.isEmpty()) {
+                        notaDeCreditoRepository.saveAll(ncsADesvincular);
+                    }
+                    if (!ncsAEliminar.isEmpty()) {
+                        log.info("Eliminando {} NotaDeCredito por solicitud de limpieza del usuario {}", ncsAEliminar.size(), usuario);
+                        notaDeCreditoRepository.deleteAll(ncsAEliminar);
+                    }
                 }
                 List<AmbLiquidadoManual> manualesABorrar = ambLiquidadoManualRepository.findByIdAmbLiquidadoIn(idsParaBorrar);
                 if (!manualesABorrar.isEmpty()) {
@@ -1527,6 +1703,7 @@ public class AuditoriaService {
                     List<Integer> idsAmbManuales = manualesABorrar.stream().map(AmbLiquidadoManual::getIdAmbLiquidado).toList();
                     ambLiquidadoRepository.deleteAllById(idsAmbManuales);
                 }
+                limpiarPrestacionesDeHuellas(idsParaBorrar);
             } else if ("NC".equals(origenBase)) {
                 List<NotaDeDebito> ndsABorrar = notaDeDebitoRepository.findByNcPadreCabeceraAndPrestacionIds(letra, ptovta, numero, idsParaBorrar);
                 if (!ndsABorrar.isEmpty()) {
@@ -1545,10 +1722,17 @@ public class AuditoriaService {
         Map<Integer, Integer> idsMapeados = new HashMap<>();
 
         // Crear/persistir prestaciones manuales que vengan sin ID persistido aún (id == null || id < 0)
+        List<AmbLiquidado> manualesCache = null;
         for (RegistroAuditoriaDTO reg : registros) {
             if (reg != null && Boolean.TRUE.equals(reg.getEsManual()) && (reg.getId() == null || reg.getId() < 0)) {
                 Integer idProvisorio = reg.getId();
-                AmbLiquidado alManual = persistirPrestacionManual(reg, cabeceraOrigenOpt.orElse(null), usuario);
+                if (manualesCache == null) {
+                    Long idCabOrigen = cabeceraOrigenOpt.map(Cabecera::getId).orElse(null);
+                    manualesCache = idCabOrigen != null
+                            ? new ArrayList<>(ambLiquidadoRepository.findManualesByCabeceraId(idCabOrigen))
+                            : new ArrayList<>();
+                }
+                AmbLiquidado alManual = persistirPrestacionManual(reg, cabeceraOrigenOpt.orElse(null), usuario, manualesCache);
                 reg.setId(alManual.getId());
                 if (idProvisorio != null) {
                     idsMapeados.put(idProvisorio, alManual.getId());
@@ -1605,13 +1789,28 @@ public class AuditoriaService {
                 NotaDeCredito nc = notasCreditoExistentesMap.get(idPrestacion);
                 if (nc == null) {
                     nc = new NotaDeCredito();
+                } else if (esNcImputadaDeOtraFactura(nc, prestacion, idCabeceraActual)) {
+                    String compNc = describirCabecera(nc.getCabecera());
+                    log.warn("Intento bloqueado de modificar/reasignar prestación id={} desde factura id={}: ya pertenece a la NC {}",
+                            idPrestacion, idCabeceraActual, compNc);
+                    throw new IllegalArgumentException(
+                            "La prestación (ID " + idPrestacion + ") ya se encuentra imputada en la Nota de Crédito " + compNc +
+                            " de otra factura y no puede importarse ni modificarse desde este comprobante.");
+                } else if (Boolean.TRUE.equals(request.getDesdeImportacionArchivo()) && nc.getId() != null && esNotaCreditoTrabajada(nc)) {
+                    String detalleNc = nc.getCabecera() != null ? " (vinculada a " + describirCabecera(nc.getCabecera()) + ")" : "";
+                    log.warn("Intento bloqueado de modificar prestación id={} ya trabajada mediante importación de archivo.", idPrestacion);
+                    throw new IllegalArgumentException(
+                            "La prestación (ID " + idPrestacion + ") ya se encuentra trabajada" + detalleNc +
+                            " y no puede modificarse mediante la importación de archivos.");
                 }
                 if (nc.getCabecera() != null) {
                     cabecerasImputadasModificadas.add(nc.getCabecera());
                 }
 
                 nc.setPrestacion(prestacion);
-                nc.setCabeceraFacturaDestino(cabeceraOrigenOpt.orElse(null));
+                if (nc.getCabecera() == null || nc.getCabeceraFacturaDestino() == null) {
+                    nc.setCabeceraFacturaDestino(cabeceraOrigenOpt.orElse(null));
+                }
                 nc.setMotivoDebito(p.getMotivoDebito());
                 nc.setImporteDebitado(importeDebitado);
                 nc.setDebitoaceptado(debitoAceptadoBool);
@@ -1648,7 +1847,6 @@ public class AuditoriaService {
 
                             if (nd.getId() == null) {
                                 nd.setCargadocompletamente(false);
-                                nd.setCargarcompletamente(false);
                             }
 
                             notasDebitoAGuardar.add(nd);
@@ -1694,7 +1892,119 @@ public class AuditoriaService {
             registrarImputacion(usuario, cabeceraOrigenOpt.orElse(null), cabDestino, "Modificación de prestaciones ya imputadas");
         }
 
+        if ("FC".equals(origenBase) && idCabeceraActual != null && request.getHuellaArchivo() != null) {
+            registrarHuellaArchivo(idCabeceraActual, null, request.getHuellaArchivo(), idsMapeados, usuario);
+        }
+
         return new GuardarParcialResponseDTO(idsMapeados, "Guardado parcial procesado correctamente");
+    }
+
+    private boolean esNotaCreditoTrabajada(NotaDeCredito nc) {
+        if (nc == null) return false;
+        if (nc.getCabecera() != null && nc.getCabecera().getId() != null) return true;
+        if (nc.getImporteDebitado() != null && nc.getImporteDebitado().compareTo(BigDecimal.ZERO) > 0) return true;
+        if (nc.getMotivoDebito() != null && !nc.getMotivoDebito().isBlank()) return true;
+        if (nc.getDebitoaceptado() != null) return true;
+        if (nc.getMotivoderefactura() != null && !nc.getMotivoderefactura().isBlank()) return true;
+        if (nc.getImportederefactura() != null && nc.getImportederefactura().compareTo(BigDecimal.ZERO) > 0) return true;
+        return false;
+    }
+
+    private void registrarHuellaArchivo(
+            Long idCabeceraFactura,
+            Long idCabeceraNc,
+            HuellaArchivoDTO dto,
+            Map<Integer, Integer> idsMapeados,
+            String usuario) {
+        if (archivoDebitoHuellaRepository == null || archivoDebitoHuellaPrestacionRepository == null
+                || dto == null || idCabeceraFactura == null) {
+            return;
+        }
+        String shaArchivo = dto.getSha256Archivo() != null ? dto.getSha256Archivo().trim() : "";
+        String shaContenido = dto.getSha256Contenido() != null ? dto.getSha256Contenido().trim() : "";
+        if (shaArchivo.isEmpty() && shaContenido.isEmpty()) {
+            return;
+        }
+        if (shaArchivo.isEmpty()) shaArchivo = shaContenido;
+        if (shaContenido.isEmpty()) shaContenido = shaArchivo;
+
+        ArchivoDebitoHuella huella = archivoDebitoHuellaRepository
+                .findTopByIdCabeceraFacturaAndSha256ArchivoOrderByIdDesc(idCabeceraFactura, shaArchivo)
+                .orElseGet(ArchivoDebitoHuella::new);
+
+        huella.setIdCabeceraFactura(idCabeceraFactura);
+        if (idCabeceraNc != null) {
+            huella.setIdCabeceraNc(idCabeceraNc);
+        }
+        huella.setSha256Archivo(shaArchivo);
+        huella.setSha256Contenido(shaContenido);
+        if (dto.getNombreArchivo() != null && !dto.getNombreArchivo().isBlank()) {
+            String nombre = dto.getNombreArchivo().trim();
+            huella.setNombreArchivo(nombre.length() > 255 ? nombre.substring(0, 255) : nombre);
+        }
+        if (dto.getTotalDebitado() != null) {
+            huella.setTotalDebitado(dto.getTotalDebitado());
+        }
+        if (dto.getCantidadItems() != null) {
+            huella.setCantidadItems(dto.getCantidadItems());
+        }
+        if (usuario != null && !usuario.isBlank()) {
+            huella.setUsuario(usuario);
+        }
+        huella = archivoDebitoHuellaRepository.save(huella);
+
+        if (dto.getIdsPrestaciones() != null && !dto.getIdsPrestaciones().isEmpty()) {
+            Set<Integer> existentes = new HashSet<>(archivoDebitoHuellaPrestacionRepository.findIdsPrestacionByHuellaId(huella.getId()));
+            List<ArchivoDebitoHuellaPrestacion> nuevas = new ArrayList<>();
+            for (Integer rawId : dto.getIdsPrestaciones()) {
+                if (rawId == null) continue;
+                Integer realId = idsMapeados != null ? idsMapeados.getOrDefault(rawId, rawId) : rawId;
+                if (realId != null && realId > 0 && existentes.add(realId)) {
+                    nuevas.add(new ArchivoDebitoHuellaPrestacion(huella, realId));
+                }
+            }
+            if (!nuevas.isEmpty()) {
+                archivoDebitoHuellaPrestacionRepository.saveAll(nuevas);
+            }
+        }
+    }
+
+    private void vincularHuellasExistentesANotaCredito(Long idCabeceraFactura, Long idCabeceraNc, List<Integer> idsPrestaciones) {
+        if (archivoDebitoHuellaRepository == null || archivoDebitoHuellaPrestacionRepository == null
+                || idCabeceraFactura == null || idCabeceraNc == null
+                || idsPrestaciones == null || idsPrestaciones.isEmpty()) {
+            return;
+        }
+        List<Long> huellaIds = archivoDebitoHuellaPrestacionRepository.findHuellaIdsByIdPrestacionIn(idsPrestaciones);
+        if (huellaIds == null || huellaIds.isEmpty()) {
+            return;
+        }
+        List<ArchivoDebitoHuella> aActualizar = new ArrayList<>();
+        for (ArchivoDebitoHuella h : archivoDebitoHuellaRepository.findAllById(huellaIds)) {
+            if (idCabeceraFactura.equals(h.getIdCabeceraFactura()) && !idCabeceraNc.equals(h.getIdCabeceraNc())) {
+                h.setIdCabeceraNc(idCabeceraNc);
+                aActualizar.add(h);
+            }
+        }
+        if (!aActualizar.isEmpty()) {
+            archivoDebitoHuellaRepository.saveAll(aActualizar);
+        }
+    }
+
+    private void limpiarPrestacionesDeHuellas(List<Integer> idsParaBorrar) {
+        if (archivoDebitoHuellaRepository == null || archivoDebitoHuellaPrestacionRepository == null
+                || idsParaBorrar == null || idsParaBorrar.isEmpty()) {
+            return;
+        }
+        List<Long> huellaIds = archivoDebitoHuellaPrestacionRepository.findHuellaIdsByIdPrestacionIn(idsParaBorrar);
+        archivoDebitoHuellaPrestacionRepository.deleteByIdPrestacionIn(idsParaBorrar);
+        if (huellaIds != null && !huellaIds.isEmpty()) {
+            for (Long hid : huellaIds) {
+                if (hid != null && archivoDebitoHuellaPrestacionRepository.findIdsPrestacionByHuellaId(hid).isEmpty()) {
+                    archivoDebitoHuellaRepository.deleteById(hid);
+                }
+            }
+        }
     }
 
     @Transactional
@@ -1781,7 +2091,7 @@ public class AuditoriaService {
                 BigDecimal.ZERO);
 
         boolean yaTeniaPrestaciones = (cabecera != null && cabecera.getId() != null) &&
-                (!notaDeDebitoRepository.findByCabecera_Id(cabecera.getId()).isEmpty() ||
+                (notaDeDebitoRepository.existsByCabeceraId(cabecera.getId()) ||
                  ndAjusteDeIvaRepository.findByCabecera_Id(cabecera.getId()).isPresent());
 
         if ("Por ajuste de IVA".equals(tipoNd)) {
@@ -1800,7 +2110,6 @@ public class AuditoriaService {
             nd.setImporterefactura(importeRefactura);
             nd.setUsuario(usuario);
             nd.setCargadocompletamente(true);
-            nd.setCargarcompletamente(true);
 
             notaDeDebitoRepository.save(nd);
             String tipoImp = yaTeniaPrestaciones ? "Agregado de prestaciones a imputación" : "ND_AJUSTE_IVA";
@@ -1898,9 +2207,6 @@ public class AuditoriaService {
                         nd.setUsuario(usuario);
                         nd.setCodigo(p.getCodigo());
                         nd.setCargadocompletamente(true);
-
-                        if (nd.getId() == null)
-                            nd.setCargarcompletamente(true);
 
                         notasDebitoAGuardar.add(nd);
                     });
@@ -2023,7 +2329,7 @@ public class AuditoriaService {
                 totalHaberCalculado != null ? totalHaberCalculado : BigDecimal.ZERO);
 
         boolean yaTeniaPrestaciones = (cabecera != null && cabecera.getId() != null) &&
-                (!notaDeCreditoRepository.findByCabecera_Id(cabecera.getId()).isEmpty() ||
+                (notaDeCreditoRepository.existsByCabeceraId(cabecera.getId()) ||
                  ncAjusteDeIvaRepository.findByCabecera_Id(cabecera.getId()).isPresent());
 
         // Manejo especial para NC por Ajuste de IVA No prestacional (por concepto)
@@ -2112,6 +2418,15 @@ public class AuditoriaService {
             String origenBase = resolverTipoBase(origen);
             if ("FC".equals(origenBase)) {
                 NotaDeCredito nc = obtenerOCrearNotaCreditoPrimaria(idPrestacion);
+                if (nc.getCabecera() != null && nc.getCabecera().getId() != null
+                        && cabecera != null && !Objects.equals(nc.getCabecera().getId(), cabecera.getId())) {
+                    String compNc = describirCabecera(nc.getCabecera());
+                    log.warn("Intento bloqueado de reasignar prestación id={} de NC {} hacia NC {}",
+                            idPrestacion, compNc, describirCabecera(cabecera));
+                    throw new IllegalArgumentException(
+                            "La prestación (ID " + idPrestacion + ") ya se encuentra imputada en la Nota de Crédito " + compNc +
+                            " y no puede reasignarse a otra Nota de Crédito.");
+                }
 
                 nc.setCabecera(cabecera);
                 nc.setPrestacion(prestacion);
@@ -2185,6 +2500,13 @@ public class AuditoriaService {
                         registrarImputacion(usuario, cabSecundaria, cabecera, "NC_MULTIFACTURA_COMPARTIDA");
                     }
                 }
+            }
+
+            if ("FC".equals(resolverTipoBase(origen)) && cabecera != null && cabecera.getId() != null && cabeceraMadre != null && cabeceraMadre.getId() != null) {
+                if (request.getHuellaArchivo() != null) {
+                    registrarHuellaArchivo(cabeceraMadre.getId(), cabecera.getId(), request.getHuellaArchivo(), idsMapeados, usuario);
+                }
+                vincularHuellasExistentesANotaCredito(cabeceraMadre.getId(), cabecera.getId(), idsPrestaciones);
             }
         }
         invalidarCacheTablero();
@@ -2266,9 +2588,11 @@ public class AuditoriaService {
     }
 
     private Boolean parsearBooleano(Object valor) {
-        if ("SI".equals(valor))
+        if (valor == null) return null;
+        String s = valor.toString().trim().toUpperCase();
+        if ("SI".equals(s) || "S".equals(s) || "TRUE".equals(s))
             return true;
-        if ("NO".equals(valor))
+        if ("NO".equals(s) || "N".equals(s) || "FALSE".equals(s))
             return false;
         return null;
     }
@@ -2376,7 +2700,7 @@ public class AuditoriaService {
                 tipoRegistro, codigoCobertura, cobertura, cabeceraOrigenOpt, totalDebe, BigDecimal.ZERO);
 
         boolean yaTeniaPrestaciones = (cabecera != null && cabecera.getId() != null) &&
-                (!notaDeDebitoRepository.findByCabecera_Id(cabecera.getId()).isEmpty() ||
+                (notaDeDebitoRepository.existsByCabeceraId(cabecera.getId()) ||
                  ndAjusteDeIvaRepository.findByCabecera_Id(cabecera.getId()).isPresent());
 
         // 2. Guardar NdAjusteDeIva vinculada a Cabecera
@@ -2442,11 +2766,11 @@ public class AuditoriaService {
                     boolean esNc = "NC".equals(tipoDoc) || "NCE".equals(tipoDoc) || "NC".equalsIgnoreCase(tipoRequerido);
                     boolean tienePrestaciones;
                     if (esNc) {
-                        boolean enNotadecredito = !notaDeCreditoRepository.findByCabecera_Id(c.getId()).isEmpty();
+                        boolean enNotadecredito = notaDeCreditoRepository.existsByCabeceraId(c.getId());
                         boolean enNcIva = buscarNcAjusteDeIvaSeguro(c).isPresent();
                         tienePrestaciones = enNotadecredito || enNcIva;
                     } else {
-                        boolean enNotadedebito = !notaDeDebitoRepository.findByCabecera_Id(c.getId()).isEmpty();
+                        boolean enNotadedebito = notaDeDebitoRepository.existsByCabeceraId(c.getId());
                         boolean enNdIva = buscarNdAjusteDeIvaSeguro(c).isPresent();
                         tienePrestaciones = enNotadedebito || enNdIva;
                     }

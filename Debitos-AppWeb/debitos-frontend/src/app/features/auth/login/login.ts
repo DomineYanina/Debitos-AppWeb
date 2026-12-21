@@ -177,8 +177,10 @@ export class LoginComponent implements OnInit {
           const status = err?.status;
           if (status === 401 || status === 400) {
             this.mensajeError = 'Las credenciales ingresadas son incorrectas. Por favor, verifique su usuario y contraseña.';
-          } else if (status === 0 || (status && status >= 500)) {
+          } else if (status === 0) {
             this.mensajeError = 'El servidor no está disponible. Por favor, verifique que el servicio esté activo o intente más tarde.';
+          } else if (status && status >= 500) {
+            this.mensajeError = 'El servidor devolvió un error interno (500). Por favor, intente nuevamente o revise los logs del servicio.';
           } else {
             this.mensajeError = 'Ocurrió un error al intentar iniciar sesión. Por favor, intente nuevamente.';
           }

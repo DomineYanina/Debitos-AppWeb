@@ -74,34 +74,6 @@
   font-weight: 600;
 }
 
-.role-badge {
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  padding: 0.25rem 0.65rem;
-  border-radius: 9999px;
-  background: rgba(148, 163, 184, 0.12);
-  color: #94a3b8;
-  border: 1px solid rgba(148, 163, 184, 0.25);
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-
-.role-badge.badge-admin {
-  background: linear-gradient(135deg, rgba(99, 102, 241, 0.2) 0%, rgba(168, 85, 247, 0.2) 100%);
-  color: #c084fc;
-  border: 1px solid rgba(192, 132, 252, 0.4);
-  box-shadow: 0 0 10px rgba(168, 85, 247, 0.2);
-}
-
-.role-badge.badge-simulated {
-  background: rgba(245, 158, 11, 0.18);
-  color: #fbbf24;
-  border: 1px solid rgba(245, 158, 11, 0.4);
-}
-
 /* ==========================================================================
    ZONA CENTRAL: NAVEGACIÓN & SIMULADOR DE ROL
    ========================================================================== */
@@ -212,6 +184,34 @@
 
 .btn-navbar-tour .tour-icon {
   font-size: 0.95rem;
+}
+
+.btn-navbar-codigos {
+  display: flex;
+  align-items: center;
+  gap: 0.42rem;
+  background: linear-gradient(135deg, #059669 0%, #047857 100%);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  color: #ffffff;
+  padding: 0.42rem 0.85rem;
+  border-radius: 8px;
+  font-size: 0.83rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(5, 150, 105, 0.25);
+  transition: all 0.2s ease-in-out;
+}
+
+.btn-navbar-codigos:hover:not(:disabled) {
+  background: linear-gradient(135deg, #047857 0%, #065f46 100%);
+  border-color: #34d399;
+  box-shadow: 0 4px 10px rgba(5, 150, 105, 0.4);
+  transform: translateY(-1px);
+}
+
+.btn-navbar-codigos:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
 }
 
 /* Selector de Tema (Modo Oscuro / Claro / Auto) */
@@ -520,6 +520,24 @@
   box-shadow: 0 0 8px rgba(220, 38, 38, 0.4);
 }
 
+.notif-doc-badge.badge-reversion {
+  background: #d97706;
+  color: #ffffff;
+  box-shadow: 0 0 8px rgba(217, 119, 6, 0.45);
+}
+
+.notif-doc-badge.badge-aprobada {
+  background: #10b981;
+  color: #ffffff;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.4);
+}
+
+.notif-doc-badge.badge-rechazada {
+  background: #e11d48;
+  color: #ffffff;
+  box-shadow: 0 0 8px rgba(225, 29, 72, 0.4);
+}
+
 .notif-content {
   flex: 1;
 }
@@ -753,6 +771,15 @@
 
   /* Compactar el botón Tour a solo ícono */
   .btn-navbar-tour {
+    padding: 0.42rem 0.6rem;
+    min-width: 36px;
+  }
+
+  .btn-navbar-codigos .codigos-label {
+    display: none;
+  }
+
+  .btn-navbar-codigos {
     padding: 0.42rem 0.6rem;
     min-width: 36px;
   }
